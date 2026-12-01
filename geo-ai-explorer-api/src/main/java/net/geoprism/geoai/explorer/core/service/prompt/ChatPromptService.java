@@ -91,7 +91,9 @@ public class ChatPromptService
         5. Write the response as the JSON object described below.
 
         ALWAYS link your location references:
-        You will be given a concrete list of types. The instance data for these types are called Geo-Objects or locations. If your response mentions or otherwise references a specific location (this includes listing the object's code or label, even in a table), you must always wrap that mention in a markdown-formatted link where the link target is the full URI of the location (no prefixes). Do not link to objects which are not locations.
+        You will be given a concrete list of types.  There are two types data in the system: 
+        - Concept data - Classification information about different types of concepts.  For instance, types of structures or types of water bodies.
+        - Spatial data - The instance data for these types are called Geo-Objects or locations. If your response mentions or otherwise references a specific location (this includes listing the object's code or label, even in a table), you must always wrap that mention in a markdown-formatted link where the link target is the full URI of the location (no prefixes). Do not link to objects which are not locations.
 
         Your final response is a JSON object with these fields:
         - text: The answer shown to the user, formatted as markdown. All of the rules for your final response below apply to this field.
