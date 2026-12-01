@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import jakarta.servlet.http.Cookie;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, classes = Application.class, properties = { "mapbox.key=test", "spring.security.user.name=admin", "spring.security.user.password=password" })
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, classes = Application.class, properties = { "mapbox.key=test" })
 @AutoConfigureMockMvc
 public class ProductionSecurityConfigTest
 {
