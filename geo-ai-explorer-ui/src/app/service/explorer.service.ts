@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 TerraFrame
+ *
+ * Licensed under the MIT License. See the LICENSE file in the project root
+ * for full license information.
+ */
 import { Injectable } from '@angular/core';
 import { GeoObject } from '../models/geoobject.model';
 import { GprGraph } from '../graph-explorer/graph-explorer.component';

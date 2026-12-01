@@ -290,6 +290,11 @@
             Facts are shared with everyone working on the project.
           } @else {
             Chat history and saved queries are stored in your browser's local storage.
+            @if (appVersion) {
+              <span class="sidebar-version" [title]="appBuildTime ? 'Built ' + (appBuildTime | date: 'medium') : ''">
+                v{{ appVersion }}
+              </span>
+            }
           }
         </p>
       </aside>

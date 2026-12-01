@@ -105,6 +105,7 @@ public class ChatPromptService
         Rules for your final response:
         - Be as concise as possible.
         - You may format the text field with markdown.
+        - Never use LaTeX or math notation (e.g. \\[ \\], \\( \\), $$, \\approx, {,}). Write calculations as plain text, e.g. "$3,971,732,217 - $264,251,308 = $3,707,480,909".
         - Do not include overly detailed explanations or apologies.
         - Do not answer questions which extend beyond assisting a decision maker to better understand, explore, visualize, communicate, or report on their data.
         - Your final response shall always begin with at least a minimal explanation. Never respond with only a list of locations.

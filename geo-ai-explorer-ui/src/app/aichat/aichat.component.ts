@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 TerraFrame
+ *
+ * Licensed under the MIT License. See the LICENSE file in the project root
+ * for full license information.
+ */
 import { Component, ElementRef, HostListener, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -39,8 +45,10 @@ import {
   getWorkflowStep,
   WorkflowStep,
 } from '../state/explorer.state';
+import { ExplorerService } from '../service/explorer.service';
+import { Meta } from '@angular/platform-browser';
 import { GeoObject } from '../models/geoobject.model';
-import { CachedExplorerPages } from '../service/explorer-session-state.service';
+import { CachedExplorerPages, ExplorerSessionStateService } from '../service/explorer-session-state.service';
 import { ReportService } from '../service/report.service';
 import { ChatType, ReportSection, ReportSelection, ReportTemplate } from '../models/report.model';
 
@@ -180,6 +188,9 @@ export class AichatComponent {
   public editingSavedQueryId: string | null = null;
   public editingSavedQueryTitle = '';
   public sidebarWidthPx = this.loadSidebarWidth();
+  // Rendered into index.html by the server (IndexHtmlController). Absent under `ng serve`.
+  public appVersion: string | null = null;
+  public appBuildTime: string | null = null;
   private resizingSidebar = false;
   private markdownCache = new Map<string, string>();
 
@@ -208,8 +219,12 @@ export class AichatComponent {
     private confirmationService: ConfirmationService,
     private reportService: ReportService,
     private factService: FactService,
-    private projectService: ProjectService
+    private projectService: ProjectService,
+    private meta: Meta
   ) {
+    const versionTag = this.meta.getTag('name="app-version"');
+    this.appVersion = versionTag?.content || null;
+    this.appBuildTime = versionTag?.dataset['buildTime'] || null;
     this.activeSidebarTab = this.loadActiveSidebarTab();
 
     this.loadConversations();

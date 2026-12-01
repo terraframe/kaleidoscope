@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>net.geoprism.geoai.explorer</groupId>
 		<artifactId>geo-ai-explorer</artifactId>
-		<version>0.0.1-SNAPSHOT</version>
+		<version>1.0.1-SNAPSHOT</version>
 	</parent>
 	<artifactId>geo-ai-explorer-api</artifactId>
 	<packaging>war</packaging>
@@ -459,6 +459,19 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-war-plugin</artifactId>
 				<version>3.4.0</version>
+			</plugin>
+			<!-- Writes META-INF/build-info.properties so the app can report its version (see VersionController) -->
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+				<version>${spring.version}</version>
+				<executions>
+					<execution>
+						<goals>
+							<goal>build-info</goal>
+						</goals>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<artifactId>maven-surefire-plugin</artifactId>
