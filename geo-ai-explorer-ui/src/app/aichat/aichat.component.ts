@@ -733,6 +733,10 @@ export class AichatComponent {
       purpose: "standard",
     };
 
+    // Everything said before this message: sent with it so the agent knows
+    // the conversation (see ChatService.sendMessage).
+    const history = [...conversation.messages];
+
     conversation.draft = "";
     conversation.messages.push(message);
     conversation.lastMessageAt = Date.now();
@@ -759,7 +763,7 @@ export class AichatComponent {
     const sessionId = conversation.sessionId;
 
     this.chatService
-      .sendMessage(sessionId, message, (statusUrl) => {
+      .sendMessage(sessionId, message, history, (statusUrl) => {
         // Persist the job's status URL onto the placeholder message so that
         // if the page is closed or reloaded before the job settles,
         // reconcilePendingJobs() can resume polling it (or fail it cleanly)

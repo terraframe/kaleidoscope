@@ -256,7 +256,7 @@ Flood Water Inundation
 If the user asks 'Which objects are inundated', you ONLY need to consider these objects:
 InundationArea -> InundatedObject -> ?object
 
-If the user asks about what Inundation scenarios are available, query InundationArea and return the results (along with #mapIt).
+If the user asks about what Inundation scenarios are available, query InundationArea and return the results (along with #mapit).
 
 ========
 Examples

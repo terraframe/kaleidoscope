@@ -31,6 +31,7 @@ import dev.failsafe.Failsafe;
 import dev.failsafe.RetryPolicy;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
 import net.geoprism.geoai.explorer.core.model.History;
+import net.geoprism.geoai.explorer.core.model.HistoryMessage;
 import net.geoprism.geoai.explorer.core.model.Location;
 import net.geoprism.geoai.explorer.core.model.LocationPage;
 import net.geoprism.geoai.explorer.core.model.Message;
@@ -46,7 +47,7 @@ public class ChatService
   @Autowired
   private GraphQueryService   graph;
 
-  public Message prompt(String sessionId, String inputText)
+  public Message prompt(String sessionId, List<HistoryMessage> history, String inputText)
   {
     RetryPolicy<Message> retryPolicy = RetryPolicy.<Message>builder()
         .handle(Exception.class)
@@ -76,7 +77,7 @@ public class ChatService
     try
     {
       return Failsafe.with(retryPolicy).get(() -> {
-        Message message = this.bedrock.prompt(sessionId, inputText);
+        Message message = this.bedrock.prompt(sessionId, history, inputText);
 
         if (isUnableToAssistResponse(message))
         {
