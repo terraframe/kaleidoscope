@@ -253,12 +253,7 @@
         </div>
       }
 
-      @if (idleLimitReached) {
-        <div class="message-limit-notice">
-          This conversation has been idle for more than {{ MAX_IDLE_MINUTES }} minutes.
-          Start a new chat to continue.
-        </div>
-      } @else if (messageLimitReached) {
+      @if (messageLimitReached) {
         <div class="message-limit-notice">
           <span>
             Long conversations can reduce accuracy from context accumulation.
@@ -285,14 +280,13 @@
           [(ngModel)]="message"
           rows="1"
           placeholder="Type a message..."
-          [disabled]="conversationLocked"
           (input)="resizeMessageInput(messageInput)"
           (keydown)="onMessageKeydown($event)">
         </textarea>
 
         <p-button
           class="btn btn-primary"
-          [disabled]="loading || conversationLocked"
+          [disabled]="loading"
           (onClick)="sendMessage()">
           Send
         </p-button>

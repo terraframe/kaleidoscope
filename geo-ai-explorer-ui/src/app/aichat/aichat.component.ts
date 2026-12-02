@@ -64,8 +64,6 @@ interface ChatConversation {
   draft: string;
   loading: boolean;
   createdAt: number;
-  /** Time (ms since epoch) of the most recent message in the conversation. */
-  lastMessageAt?: number;
 }
 
 interface RenderedChatMessage extends ChatMessage {
@@ -89,18 +87,13 @@ interface RenderedChatMessage extends ChatMessage {
   styleUrl: "./aichat.component.scss",
 })
 export class AichatComponent {
-  /** Maximum number of user messages allowed in a single conversation. */
-  readonly MAX_MESSAGES_PER_CONVERSATION = 20;
-
-  /** Minutes of idle time after the last message before a conversation is closed. */
-  readonly MAX_IDLE_MINUTES = 15;
-
   /**
-   * Current time, refreshed periodically so the template re-evaluates the
-   * idle limit without calling Date.now() during change detection.
+   * Number of user messages after which the UI suggests starting a new
+   * conversation. Matches the server's HarnessHistory.MAX_MESSAGES (40
+   * messages, i.e. 20 exchanges): past this point the oldest turns are no
+   * longer sent to the agent.
    */
-  private now = Date.now();
-  private idleTimer?: ReturnType<typeof setInterval>;
+  readonly MAX_MESSAGES_PER_CONVERSATION = 20;
 
   private readonly STORAGE_KEY = "aichat.conversations.v1";
   private readonly ACTIVE_CONVERSATION_STORAGE_KEY =
@@ -197,10 +190,6 @@ export class AichatComponent {
     this.loadConversations();
     this.reconcilePendingJobs();
 
-    this.idleTimer = setInterval(() => {
-      this.now = Date.now();
-    }, 30 * 1000);
-
     this.onWorkflowStepChange = combineLatest([
       this.workflowStep$,
       this.workflowData$,
@@ -227,10 +216,6 @@ export class AichatComponent {
   ngOnDestroy(): void {
     this.onWorkflowStepChange.unsubscribe();
     this.onSavedQueriesChange.unsubscribe();
-
-    if (this.idleTimer) {
-      clearInterval(this.idleTimer);
-    }
   }
 
   @HostListener("window:hashchange")
@@ -342,40 +327,6 @@ export class AichatComponent {
     return userMessageCount >= this.MAX_MESSAGES_PER_CONVERSATION;
   }
 
-  get idleLimitReached(): boolean {
-    const conversation = this.activeConversation;
-
-    return conversation
-      ? this.isIdleLimitReached(conversation, this.now)
-      : false;
-  }
-
-  /**
-   * Only the idle limit blocks sending; the message limit is a soft warning
-   * that suggests starting a new conversation.
-   */
-  get conversationLocked(): boolean {
-    return this.idleLimitReached;
-  }
-
-  private isIdleLimitReached(
-    conversation: ChatConversation,
-    now: number,
-  ): boolean {
-    // A conversation with no user messages yet has nothing to time out, and
-    // one awaiting a response is not idle.
-    if (
-      conversation.loading ||
-      !conversation.messages.some((m) => m.sender === "user")
-    ) {
-      return false;
-    }
-
-    const lastMessageAt = conversation.lastMessageAt ?? conversation.createdAt;
-
-    return now - lastMessageAt >= this.MAX_IDLE_MINUTES * 60 * 1000;
-  }
-
   private saveConversations(): void {
     try {
       localStorage.setItem(
@@ -428,7 +379,6 @@ export class AichatComponent {
         draft: c.draft ?? "",
         loading: false,
         createdAt: c.createdAt ?? Date.now(),
-        lastMessageAt: c.lastMessageAt,
       }));
 
       const hasRealChatHistory = this.conversations.some(
@@ -712,12 +662,6 @@ export class AichatComponent {
       return;
     }
 
-    this.now = Date.now();
-
-    if (this.isIdleLimitReached(conversation, this.now)) {
-      return;
-    }
-
     if (this.minimized) {
       this.minimizeChat();
     }
@@ -739,7 +683,6 @@ export class AichatComponent {
 
     conversation.draft = "";
     conversation.messages.push(message);
-    conversation.lastMessageAt = Date.now();
     this.resetMessageInputHeight();
     this.updateConversationTitle(conversation, text);
 
@@ -835,8 +778,6 @@ export class AichatComponent {
 
         if (targetConversation) {
           targetConversation.loading = false;
-          targetConversation.lastMessageAt = Date.now();
-          this.now = Date.now();
           this.refreshRenderedMessages();
           this.saveConversations();
         }
@@ -1379,7 +1320,7 @@ export class AichatComponent {
 
     event.preventDefault();
 
-    if (!this.loading && !this.conversationLocked) {
+    if (!this.loading) {
       this.sendMessage();
     }
   }

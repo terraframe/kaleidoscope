@@ -103,7 +103,9 @@ public class HarnessHistoryTest
   {
     List<HistoryMessage> history = new ArrayList<>();
 
-    for (int i = 0; i < 30; i++)
+    int exchanges = HarnessHistory.MAX_MESSAGES / 2 + 10;
+
+    for (int i = 0; i < exchanges; i++)
     {
       history.add(user("q" + i));
       history.add(ai("a" + i));
@@ -112,8 +114,8 @@ public class HarnessHistoryTest
     List<String> rendered = render(HarnessHistory.toHarnessMessages(history, "next"));
 
     assertEquals(HarnessHistory.MAX_MESSAGES + 1, rendered.size());
-    assertEquals("user:q20", rendered.get(0));
-    assertEquals("assistant:a29", rendered.get(rendered.size() - 2));
+    assertEquals("user:q10", rendered.get(0));
+    assertEquals("assistant:a" + (exchanges - 1), rendered.get(rendered.size() - 2));
     assertEquals("user:next", rendered.get(rendered.size() - 1));
   }
 

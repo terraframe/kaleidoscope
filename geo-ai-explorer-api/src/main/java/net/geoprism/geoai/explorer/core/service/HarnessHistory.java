@@ -34,9 +34,11 @@ import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMessage;
 public final class HarnessHistory
 {
   /**
-   * Most earlier messages (user + assistant) sent with a turn.
+   * Most earlier messages (user + assistant) sent with a turn: 20 exchanges.
+   * The UI suggests starting a new conversation at the same point (see
+   * AichatComponent.MAX_MESSAGES_PER_CONVERSATION).
    */
-  public static final int MAX_MESSAGES = 20;
+  public static final int MAX_MESSAGES = 40;
 
   /**
    * Most characters of earlier messages sent with a turn. Keeps a long
