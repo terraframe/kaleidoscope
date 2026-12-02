@@ -6,6 +6,9 @@
  */
 package net.geoprism.geoai.explorer.core.model;
 
+import java.util.LinkedList;
+import java.util.List;
+
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -22,4 +25,12 @@ public class PromptRequest
   private String sessionId;
 
   private String prompt;
+
+  /**
+   * The conversation so far, oldest first, as the browser holds it, not
+   * including {@link #prompt}. Sent with every turn because AgentCore Memory
+   * is disabled and the harness forgets a session once its VM goes idle; see
+   * HarnessHistory.
+   */
+  private List<HistoryMessage> history = new LinkedList<>();
 }

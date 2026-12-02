@@ -6,6 +6,8 @@
  */
 package net.geoprism.geoai.explorer.core.service;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
@@ -39,7 +41,14 @@ public class BedrockServiceIntegrationTest
   {
     String sessionId = UUID.randomUUID().toString();
 
-    Message message = service.prompt(sessionId, "what is the total population impacted if channel reach_25 floods?");
+    // Each turn runs in a fresh harness session, so the conversation is
+    // remembered only through the history passed in.
+    List<HistoryMessage> history = new ArrayList<>();
+
+    String prompt = "what is the total population impacted if channel reach_25 floods?";
+    Message message = service.prompt(sessionId, history, prompt);
+    history.add(new HistoryMessage(HistoryMessageType.USER, prompt));
+    history.add(new HistoryMessage(HistoryMessageType.AI, message.getContent()));
 
     Assert.assertTrue(message.getContent().trim().length() > 0);
     Assert.assertTrue(message.getContent(), message.getContent().contains("I found multiple channel"));
@@ -50,7 +59,10 @@ public class BedrockServiceIntegrationTest
     Assert.assertEquals(sessionId, message.getSessionId());
     Assert.assertTrue(message.getLocation(), message.getLocation().contains("reach_25"));
 
-    message = service.prompt(sessionId, "CEMVK_RR_03_ONE_25");
+    prompt = "CEMVK_RR_03_ONE_25";
+    message = service.prompt(sessionId, history, prompt);
+    history.add(new HistoryMessage(HistoryMessageType.USER, prompt));
+    history.add(new HistoryMessage(HistoryMessageType.AI, message.getContent()));
 
     Assert.assertTrue(message.getContent().trim().length() > 0);
     Assert.assertTrue(message.getContent(), message.getContent().contains("431,826"));
@@ -59,7 +71,7 @@ public class BedrockServiceIntegrationTest
     Assert.assertEquals(sessionId, message.getSessionId());
     Assert.assertFalse(message.getAmbiguous());
 
-    message = service.prompt(sessionId, "what school zones are impacted?");
+    message = service.prompt(sessionId, history, "what school zones are impacted?");
 
     Assert.assertTrue(message.getContent().trim().length() > 0);
     Assert.assertTrue(message.getContent(), message.getContent().toUpperCase().contains("SCHOOL DISTRICT"));
@@ -74,7 +86,7 @@ public class BedrockServiceIntegrationTest
   {
     String sessionId = UUID.randomUUID().toString();
 
-    Message message = service.prompt(sessionId, "what is the total population impacted if channel reach with code 'CEMVK_RR_03_ONE_25' floods?");
+    Message message = service.prompt(sessionId, List.of(), "what is the total population impacted if channel reach with code 'CEMVK_RR_03_ONE_25' floods?");
 
     Assert.assertTrue(message.getContent().trim().length() > 0);
     Assert.assertTrue(message.getContent().contains("431,826"));

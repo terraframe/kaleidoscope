@@ -55,7 +55,7 @@ public class ChatController
   @ResponseBody
   public ResponseEntity<Message> prompt(@RequestBody PromptRequest request)
   {
-    Message response = this.service.prompt(request.getSessionId(), request.getPrompt());
+    Message response = this.service.prompt(request.getSessionId(), request.getHistory(), request.getPrompt());
 
     return new ResponseEntity<Message>(response, HttpStatus.OK);
   }
@@ -72,7 +72,7 @@ public class ChatController
   @ResponseBody
   public ResponseEntity<Map<String, String>> startPrompt(@RequestBody PromptRequest request)
   {
-    String jobId = this.jobs.submit(() -> this.service.prompt(request.getSessionId(), request.getPrompt()));
+    String jobId = this.jobs.submit(() -> this.service.prompt(request.getSessionId(), request.getHistory(), request.getPrompt()));
 
     return new ResponseEntity<Map<String, String>>(Map.of("jobId", jobId), HttpStatus.ACCEPTED);
   }

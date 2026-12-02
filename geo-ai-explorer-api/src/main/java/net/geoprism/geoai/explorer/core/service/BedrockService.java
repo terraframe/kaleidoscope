@@ -7,6 +7,7 @@
 package net.geoprism.geoai.explorer.core.service;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -23,15 +24,14 @@ import org.springframework.stereotype.Service;
 import net.geoprism.geoai.explorer.core.config.AppProperties;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
 import net.geoprism.geoai.explorer.core.model.History;
+import net.geoprism.geoai.explorer.core.model.HistoryMessage;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.service.prompt.ChatPromptService;
 import net.geoprism.geoai.explorer.core.service.prompt.MapItPromptService;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.bedrockagentcore.BedrockAgentCoreAsyncClient;
-import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlock;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlockDelta;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlockDeltaEvent;
-import software.amazon.awssdk.services.bedrockagentcore.model.HarnessConversationRole;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMessage;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMessageStartEvent;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMessageStopEvent;
@@ -68,19 +68,44 @@ public class BedrockService
   @Autowired
   private MapItPromptService mapItPromptService;
 
+  /**
+   * @param sessionId The conversation's ID, as the browser holds it. Only
+   *          echoed back and logged: the harness is not asked to remember
+   *          anything under it (see below).
+   * @param history The conversation so far, oldest first, not including
+   *          inputText.
+   */
   public Message prompt(
       String sessionId,
+      List<HistoryMessage> history,
       String inputText
   ) throws InterruptedException, ExecutionException, TimeoutException
   {
-    String harnessSessionId = normalizeSessionId(sessionId);
+    /*
+     * AgentCore Memory is disabled in the deployed environment, so a harness
+     * session forgets the conversation once its VM goes idle (~15 minutes).
+     * Instead of reusing a session, every turn (and every retry of a turn)
+     * runs in a fresh one and is sent the conversation itself. Reusing the
+     * conversation's ID here would make a still-warm session see the earlier
+     * turns twice: once from its own state and once from the history.
+     */
+    String harnessSessionId = UUID.randomUUID().toString();
+
+    List<HarnessMessage> messages = HarnessHistory.toHarnessMessages(history, inputText);
+
+    log.info(
+        "Invoking chat AgentCore harness for conversation {} in harness session {} with {} message(s)",
+        sessionId,
+        harnessSessionId,
+        messages.size()
+    );
 
     String value = invokeHarness(
         properties.getChatAgentHarnessArn(),
         properties.getChatAgentHarnessEndpoint(),
         harnessSessionId,
         chatPromptService.getPrompt(),
-        inputText
+        messages
     );
     
     String reasoning = extractReasoning(value);
@@ -117,8 +142,7 @@ public class BedrockService
     );
 
     /*
-     * Preserve your application's original session ID rather than exposing
-     * the normalized AgentCore session ID.
+     * Echo the conversation's ID, not the per-turn harness session ID.
      */
     message.setSessionId(sessionId);
     message.setMappable(mappable);
@@ -169,7 +193,7 @@ public class BedrockService
         properties.getSparqlAgentHarnessEndpoint(),
         UUID.randomUUID().toString(),
         mapItPromptService.getPrompt(),
-        text
+        HarnessHistory.toHarnessMessages(List.of(), text)
     );
 
     /*
@@ -185,21 +209,11 @@ public class BedrockService
       String endpoint,
       String sessionId,
       String systemPrompt,
-      String inputText
+      List<HarnessMessage> messages
   ) throws InterruptedException, ExecutionException, TimeoutException
   {
     validateHarnessConfiguration(harnessArn);
     validateSessionId(sessionId);
-
-    HarnessMessage userMessage =
-        HarnessMessage.builder()
-            .role(HarnessConversationRole.USER)
-            .content(
-                HarnessContentBlock.builder()
-                    .text(inputText)
-                    .build()
-            )
-            .build();
 
     InvokeHarnessRequest.Builder requestBuilder =
         InvokeHarnessRequest.builder()
@@ -207,7 +221,7 @@ public class BedrockService
             .runtimeSessionId(sessionId)
             .systemPrompt(HarnessSystemContentBlock.builder().text(systemPrompt).build()
             )
-            .messages(userMessage);
+            .messages(messages);
 
     if (endpoint != null && !endpoint.isBlank())
     {
@@ -325,49 +339,6 @@ public class BedrockService
     {
       content.append(text);
     }
-  }
-
-  private String normalizeSessionId(String sessionId)
-  {
-    /*
-     * AgentCore harness session IDs must contain 33–100 characters and
-     * match [a-zA-Z0-9][a-zA-Z0-9-_]*.
-     */
-    if (isValidSessionId(sessionId))
-    {
-      return sessionId;
-    }
-
-    String prefix =
-        sessionId == null || sessionId.isBlank()
-            ? "session"
-            : sessionId.replaceAll(
-                "[^a-zA-Z0-9_-]",
-                "_"
-            );
-
-    if (!Character.isLetterOrDigit(prefix.charAt(0)))
-    {
-      prefix = "session-" + prefix;
-    }
-
-    /*
-     * Avoid exceeding AgentCore's 100-character maximum after adding
-     * the UUID.
-     */
-    int maximumPrefixLength =
-        100 - 1 - 36;
-
-    if (prefix.length() > maximumPrefixLength)
-    {
-      prefix =
-          prefix.substring(
-              0,
-              maximumPrefixLength
-          );
-    }
-
-    return prefix + "-" + UUID.randomUUID();
   }
 
   private boolean isValidSessionId(String sessionId)
