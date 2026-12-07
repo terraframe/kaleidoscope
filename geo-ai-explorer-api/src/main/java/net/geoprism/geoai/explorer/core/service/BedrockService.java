@@ -7,6 +7,8 @@
 package net.geoprism.geoai.explorer.core.service;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -234,6 +236,18 @@ public class BedrockService
     AtomicReference<String> finalMessage =
         new AtomicReference<>("");
 
+    /*
+     * Why each model message in this invocation ended, in order. Only a
+     * message that ends with end_turn is used as the answer, so when there is
+     * no answer these say why (e.g. max_tokens, max_iterations_exceeded,
+     * malformed_tool_use).
+     */
+    List<String> stopReasons =
+        Collections.synchronizedList(new ArrayList<>());
+    StringBuilder currentReasoning = new StringBuilder();
+    AtomicReference<String> lastDiscardedText =
+        new AtomicReference<>("");
+
     InvokeHarnessResponseHandler handler =
         InvokeHarnessResponseHandler.builder()
             .onResponse(response -> {
@@ -252,6 +266,7 @@ public class BedrockService
                 if (event instanceof HarnessMessageStartEvent)
                 {
                   currentMessage.setLength(0);
+                  currentReasoning.setLength(0);
                 }
                 else if (
                     event instanceof HarnessContentBlockDeltaEvent deltaEvent
@@ -267,6 +282,14 @@ public class BedrockService
                   {
                     currentMessage.append(delta.text());
                   }
+                  else if (delta != null &&
+                      delta.type() ==
+                          HarnessContentBlockDelta.Type.REASONING_CONTENT &&
+                      delta.reasoningContent() != null &&
+                      delta.reasoningContent().text() != null)
+                  {
+                    currentReasoning.append(delta.reasoningContent().text());
+                  }
                 }
                 else if (
                     event instanceof HarnessMessageStopEvent stopEvent
@@ -275,9 +298,15 @@ public class BedrockService
                   String stopReason =
                       stopEvent.stopReasonAsString();
 
-                  log.debug(
-                      "Harness message completed: {}",
-                      stopReason
+                  stopReasons.add(stopReason);
+
+                  log.info(
+                      "Harness session {} message {} stopped: {} (text: {} chars, reasoning: {} chars)",
+                      sessionId,
+                      stopReasons.size(),
+                      stopReason,
+                      currentMessage.length(),
+                      currentReasoning.length()
                   );
 
                   if ("end_turn".equals(stopReason))
@@ -286,8 +315,13 @@ public class BedrockService
                         currentMessage.toString().trim()
                     );
                   }
+                  else if (!currentMessage.toString().isBlank())
+                  {
+                    lastDiscardedText.set(currentMessage.toString().trim());
+                  }
 
                   currentMessage.setLength(0);
+                  currentReasoning.setLength(0);
                 }
               });
             })
@@ -312,12 +346,36 @@ public class BedrockService
 
     if (result == null || result.isBlank())
     {
+      String reasons;
+
+      synchronized (stopReasons)
+      {
+        reasons = stopReasons.isEmpty() ? "none" : String.join(", ", stopReasons);
+      }
+
+      log.warn(
+          "Harness session {} returned no final assistant message. Stop reasons: [{}]. Text of the last message that did not end the turn: {}",
+          sessionId,
+          reasons,
+          abbreviate(lastDiscardedText.get(), 2000)
+      );
+
       throw new GenericRestException(
-          "AgentCore harness completed without returning a final assistant message."
+          "AgentCore harness completed without returning a final assistant message (stop reasons: " + reasons + ")."
       );
     }
 
     return result;
+  }
+
+  private static String abbreviate(String text, int max)
+  {
+    if (text == null || text.isEmpty())
+    {
+      return "(none)";
+    }
+
+    return text.length() <= max ? text : text.substring(0, max) + "... (" + text.length() + " chars)";
   }
 
   private void appendTextDelta(
