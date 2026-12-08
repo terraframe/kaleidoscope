@@ -86,6 +86,20 @@ public class FixtureGraphQueryServiceTest
   }
 
   @Test
+  public void selectReturnsGeometryAsText()
+  {
+    // Selecting ?wkt used to crash the query tool: the geometry parsed to an
+    // object Jackson can't serialize.
+    List<Map<String, Object>> rows = graph.select("""
+        PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+        SELECT ?wkt FROM <https://spn.geoprism.net/spn> WHERE { ?g geo:asWKT ?wkt }""");
+
+    assertEquals(1, rows.size());
+    assertEquals("POINT(-121.9 37.3)", rows.get(0).get("wkt"));
+    assertFalse(tools.jackson.databind.json.JsonMapper.shared().writeValueAsString(rows).isEmpty());
+  }
+
+  @Test
   public void connectionsCanBeOpenedRepeatedly()
   {
     for (int i = 0; i < 3; i++)

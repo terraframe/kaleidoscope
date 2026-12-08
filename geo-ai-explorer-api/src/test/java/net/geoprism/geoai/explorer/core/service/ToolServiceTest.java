@@ -319,6 +319,24 @@ public class ToolServiceTest extends MockDataTest
   }
 
   @Test
+  public void testExecute_QueryToolCorrectsPrefixes()
+  {
+    String statement = "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-schema#> SELECT ?s WHERE { ?s rdf:type ?t }";
+    String corrected = "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> SELECT ?s WHERE { ?s rdf:type ?t }";
+
+    when(queryService.select(corrected)).thenReturn(List.of());
+
+    ObjectNode args = JsonMapper.shared().createObjectNode();
+    args.put(ToolService.SPARQL_PARAM, statement);
+
+    ToolResponse response = service.execute(ToolService.QUERY_TOOL, args);
+
+    // The corrected statement is the one that runs and the one recorded.
+    assertEquals(corrected, response.getStatement());
+    verify(queryService).select(corrected);
+  }
+
+  @Test
   public void testExecute_ResolutionTool()
   {
     String name = "849W84F9+M6C-4-5-3-4";

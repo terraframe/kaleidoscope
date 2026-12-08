@@ -236,7 +236,7 @@ public class GraphQueryService
 
           if (node.isLiteral())
           {
-            values.put(varName, node.asLiteral().getValue());
+            values.put(varName, literalValue(node.asLiteral()));
           }
           else if (node.isResource())
           {
@@ -252,6 +252,29 @@ public class GraphQueryService
 
       return results;
     }
+  }
+
+  /**
+   * A literal as a value that serializes to plain JSON: numbers, booleans and
+   * strings as themselves, anything else as its lexical form. Datatypes such
+   * as geo:wktLiteral parse to rich objects (a GeometryWrapper with its whole
+   * coordinate reference system) that can't be serialized.
+   */
+  static Object literalValue(Literal literal)
+  {
+    Object value;
+
+    try
+    {
+      value = literal.getValue();
+    }
+    catch (RuntimeException e)
+    {
+      // An ill-formed typed literal
+      return literal.getLexicalForm();
+    }
+
+    return value instanceof Number || value instanceof Boolean || value instanceof String ? value : literal.getLexicalForm();
   }
 
   public List<Location> query(String statement)

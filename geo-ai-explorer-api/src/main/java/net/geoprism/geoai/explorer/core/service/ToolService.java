@@ -55,6 +55,9 @@ public class ToolService
   private GraphQueryService     queryService;
 
   @Autowired
+  private SparqlPrefixes        prefixes;
+
+  @Autowired
   private BasicSearchService    search;
 
   @Autowired
@@ -248,7 +251,7 @@ public class ToolService
 
     if (QUERY_TOOL.equals(toolName))
     {
-      String statement = argsNode.get(SPARQL_PARAM).asString("");
+      String statement = prefixes.correct(argsNode.get(SPARQL_PARAM).asString(""));
 
       // TODO: Handle size limit
       List<Map<String, Object>> results = this.queryService.select(statement);
