@@ -246,6 +246,7 @@ public class SectionedResponseFormatTest
 
     assertEquals("openai.gpt-oss-120b-1:0", config.modelId());
     assertEquals(0f, config.temperature());
+    assertEquals(4096, config.maxTokens());
     assertNull(config.additionalParams());
   }
 

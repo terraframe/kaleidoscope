@@ -39,6 +39,14 @@ public class SectionedResponseFormat implements ResponseFormat
 
   private static final String LOCATION      = "LOCATION";
 
+  /**
+   * Output tokens per model call, reasoning included. On mock data gpt-oss used
+   * a median of 286 and at most 1,194; the cap leaves room for longer real
+   * answers while stopping a runaway generation early instead of letting it
+   * run until the harness's own limit.
+   */
+  static final int            MAX_TOKENS    = 4096;
+
   private static final String AMBIGUOUS     = "AMBIGUOUS";
 
   private static final String MAP_STATEMENT = "MAP_STATEMENT";
@@ -124,6 +132,7 @@ public class SectionedResponseFormat implements ResponseFormat
         .modelId(modelId) //
         .apiFormat(HarnessBedrockApiFormat.CONVERSE_STREAM) //
         .temperature(0f) //
+        .maxTokens(MAX_TOKENS) //
         .build();
   }
 
