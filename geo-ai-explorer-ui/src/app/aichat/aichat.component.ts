@@ -110,6 +110,14 @@ interface RenderedChatMessage extends ChatMessage {
   styleUrl: './aichat.component.scss',
 })
 export class AichatComponent {
+  /**
+   * Number of user messages after which the UI suggests starting a new
+   * conversation. Matches the server's HarnessHistory.MAX_MESSAGES (40
+   * messages, i.e. 20 exchanges): past this point the oldest turns are no
+   * longer sent to the agent.
+   */
+  readonly MAX_MESSAGES_PER_CONVERSATION = 20;
+
   private readonly STORAGE_KEY = 'aichat.conversations.v1';
   private readonly ACTIVE_CONVERSATION_STORAGE_KEY = 'aichat.activeConversationId.v1';
   private readonly ACTIVE_SIDEBAR_TAB_STORAGE_KEY = 'aichat.activeSidebarTab.v1';
@@ -340,6 +348,23 @@ export class AichatComponent {
 
   get loading(): boolean {
     return this.activeConversation?.loading ?? false;
+  }
+
+  get messageLimitReached(): boolean {
+    const conversation = this.activeConversation;
+
+    return conversation ? this.isMessageLimitReached(conversation) : false;
+  }
+
+  private isMessageLimitReached(conversation: ChatConversation): boolean {
+    const userMessageCount = conversation.messages.filter((m) => m.sender === 'user').length;
+
+    return userMessageCount >= this.MAX_MESSAGES_PER_CONVERSATION;
+  }
+
+  /** Starts a new conversation of the same kind as the active one. */
+  startFreshConversation(): void {
+    this.newConversation(true, this.activeConversation?.type ?? 'exploration');
   }
 
   private saveConversations(): void {
@@ -678,6 +703,10 @@ export class AichatComponent {
       this.resetMessageInputHeight();
     }
 
+    // Everything said before this message: sent with it so the agent knows
+    // the conversation (see ChatService.sendMessage).
+    const history = [...conversation.messages];
+
     conversation.messages.push(message);
     this.updateConversationTitle(conversation, text);
 
@@ -703,7 +732,7 @@ export class AichatComponent {
 
     const request =
       conversation.type === 'report'
-        ? this.chatService.assistant(sessionId, message, (statusUrl) => {
+        ? this.chatService.assistant(sessionId, message, history, (statusUrl) => {
             // Persist the job's status URL onto the placeholder message so that
             // if the page is closed or reloaded before the job settles,
             // reconcilePendingJobs() can resume polling it (or fail it cleanly)
@@ -711,7 +740,7 @@ export class AichatComponent {
             system.pendingStatusUrl = statusUrl;
             this.saveConversations();
           })
-        : this.chatService.sendMessage(sessionId, message, (statusUrl) => {
+        : this.chatService.sendMessage(sessionId, message, history, (statusUrl) => {
             // Persist the job's status URL onto the placeholder message so that
             // if the page is closed or reloaded before the job settles,
             // reconcilePendingJobs() can resume polling it (or fail it cleanly)

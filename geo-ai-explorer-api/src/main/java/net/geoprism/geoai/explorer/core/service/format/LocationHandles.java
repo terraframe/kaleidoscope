@@ -49,6 +49,9 @@ public class LocationHandles
 
   private static final Pattern        GRAPH               = Pattern.compile("<\\s*" + GRAPH_PLACEHOLDER + "\\s*>");
 
+  /** A markdown link whose target is a full http(s) URI: [label](uri) */
+  private static final Pattern        MARKDOWN_URI_LINK   = Pattern.compile("(\\[[^\\]\\n]*\\]\\()\\s*<?\\s*(https?://[^\\s)>]+)\\s*>?\\s*\\)");
+
   /** [label](loc:N) or [label](<loc:N>) */
   private static final Pattern        MARKDOWN_LINK       = Pattern.compile("\\[([^\\]\\n]*)\\]\\(\\s*<?\\s*loc:(\\d+)\\s*>?\\s*\\)");
 
@@ -102,6 +105,22 @@ public class LocationHandles
     matcher.appendTail(result);
 
     return result.toString();
+  }
+
+  /**
+   * Replaces the full URI targets of markdown links with handles, the reverse
+   * of {@link #expandMarkdown(String)}. Used on earlier answers in the
+   * conversation history, which the browser holds with full URIs, so that the
+   * model sees the same handles it is asked to write.
+   */
+  public synchronized String shortenMarkdown(String markdown)
+  {
+    if (!enabled || markdown == null)
+    {
+      return markdown;
+    }
+
+    return replace(MARKDOWN_URI_LINK, markdown, m -> m.group(1) + handleFor(m.group(2)) + ")");
   }
 
   /**

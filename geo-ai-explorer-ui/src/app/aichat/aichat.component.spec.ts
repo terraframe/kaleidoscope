@@ -4,10 +4,12 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
+import { Meta } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 
 import { AichatComponent } from './aichat.component';
+import { ReportService } from '../service/report.service';
 import { provideTestApp } from '../testing/test-providers';
 import { Fact, Project } from '../models/chat.model';
 import { apiBase } from '../service/url.util';
@@ -201,7 +203,6 @@ describe('AichatComponent', () => {
     expect(component).toBeTruthy();
   });
 
-<<<<<<< HEAD
   it('creates a report generation chat from the chooser', () => {
     component.toggleChatTypeChooser();
     component.newConversation(true, 'report');
@@ -312,18 +313,20 @@ describe('AichatComponent', () => {
   it('generates only once a template and project are picked, and keeps the draft', () => {
     component.newConversation(true, 'report');
     component.message = 'half-typed question';
-    const send = spyOn(component, 'sendMessage').and.callThrough();
+    // Never settles, so the test does not start a download
+    const generate = spyOn(TestBed.inject(ReportService), 'generate').and.returnValue(new Promise<Blob>(() => {}));
 
     component.generateReport();
-    expect(send).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
 
     component.selectTemplate('PLAN_EVAL_234');
     component.selectProject(1);
     component.generateReport();
 
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(component.activeConversation!.messages[0].text).toContain('Generate the report');
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate.calls.mostRecent().args[0].templateId).toBe('PLAN_EVAL_234');
     expect(component.message).toBe('half-typed question');
+    // Disabled while the report is generated
     expect(component.canGenerateReport).toBeFalse();
   });
 
@@ -556,7 +559,8 @@ describe('AichatComponent', () => {
 
     expect(headings.length).toBe(component.factGroups.length);
     expect(fixture.nativeElement.querySelectorAll('.fact-card').length).toBe(component.facts.length);
-=======
+  });
+
   it('should hide the version when the server did not render one', () => {
     expect(component.appVersion).toBeNull();
     expect(fixture.nativeElement.querySelector('.sidebar-version')).toBeNull();
@@ -576,6 +580,5 @@ describe('AichatComponent', () => {
     } finally {
       meta.removeTag('name="app-version"');
     }
->>>>>>> refs/remotes/origin/main
   });
 });

@@ -74,7 +74,7 @@ public class ChatPromptService
     return """
         You are a helpful chatbot tasked with assisting a decision maker to better understand and explore their data. The user may want a basic textual response, or they may want a map visualization, or they may need help disambiguating objects in their request. Your response will be parsed by a downstream system and then displayed to the end user.
 
-        You have access to two Gateway tools (query the MCP tools list for exact names):
+        You have access to two Gateway tools (refer to tool definition for exact names):
         - name_resolution tool: Can be used to perform a full text lookup to fetch the code, uri and type of a location based on its name. If this tool is invoked and its response starts with "No results found" then tell the user an object could not be found and STOP. If there is more than a single object, provide a list of the top objects (max of 5) and ask the user which is correct.
         - query tool: Allows you to directly execute SPARQL queries against an RDF graph. The schema and data dictionary of this graph will be provided later in this prompt.
 

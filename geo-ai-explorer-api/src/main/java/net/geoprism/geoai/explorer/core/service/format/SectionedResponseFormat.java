@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import net.geoprism.geoai.explorer.core.config.AppProperties;
 import net.geoprism.geoai.explorer.core.model.PromptResponse;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockApiFormat;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockModelConfig;
@@ -65,7 +66,7 @@ public class SectionedResponseFormat implements ResponseFormat
   private static final Pattern CODE_FENCE   = Pattern.compile("^```[a-zA-Z]*\\s*|\\s*```$");
 
   @Autowired
-  private LocationHandleRegistry registry;
+  private AppProperties properties;
 
   @Override
   public String name()
@@ -137,9 +138,9 @@ public class SectionedResponseFormat implements ResponseFormat
   }
 
   @Override
-  public LocationHandles handles(String sessionId)
+  public LocationHandles handles()
   {
-    return registry.forSession(sessionId);
+    return new LocationHandles(properties.getSparqlGraph());
   }
 
   @Override

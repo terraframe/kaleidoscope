@@ -55,9 +55,12 @@ public interface ResponseFormat
   HarnessBedrockModelConfig modelConfig(String modelId);
 
   /**
-   * The handles to use for a chat session, or {@link LocationHandles#NONE}.
+   * New handles for one turn of the chat agent, or {@link LocationHandles#NONE}.
+   * Handles only live for the turn: each turn runs in a fresh harness session
+   * and earlier answers come from the browser's history, whose links are
+   * shortened into the same turn's handles.
    */
-  LocationHandles handles(String sessionId);
+  LocationHandles handles();
 
   /**
    * Parses the model's final message. URIs in the result are full URIs.

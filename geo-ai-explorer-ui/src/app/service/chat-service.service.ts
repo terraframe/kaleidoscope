@@ -41,10 +41,17 @@ export class ChatService {
    * message and persist it, so that if the page is closed or reloaded
    * before the job settles, it can resume polling (or fail the message
    * cleanly) on the next boot via {@link resumePrompt}.
+   *
+   * @param history The conversation's messages before `message`, oldest
+   * first. Sent with every turn: AgentCore Memory is disabled, so the chat
+   * agent doesn't remember earlier turns on its own (see the server's
+   * HarnessHistory). Placeholders and error notices are left out here, and
+   * the server trims it to fit.
    */
   sendMessage(
     sessionId: string,
     message: ChatMessage,
+    history: ChatMessage[],
     onJobStarted?: (statusUrl: string) => void
   ): Promise<ChatMessage> {
     if (environment.mockRequests) {
@@ -55,7 +62,7 @@ export class ChatService {
       });
     } else {
       // Sent in the body so long prompts aren't limited by URL length
-      const params = { sessionId: sessionId, prompt: message.text };
+      const params = { sessionId: sessionId, prompt: message.text, history: this.toHistory(history) };
 
       return firstValueFrom(this.http.post<JobStartResponse>(apiBase() + 'api/chat/prompt/start', params))
         .then(({ jobId }) => {
@@ -74,8 +81,17 @@ export class ChatService {
    * message and persist it, so that if the page is closed or reloaded
    * before the job settles, it can resume polling (or fail the message
    * cleanly) on the next boot via {@link resumePrompt}.
+   *
+   * @param history The conversation's messages before `message`, oldest
+   * first. Sent with every turn, as for {@link sendMessage}: each turn runs
+   * in a fresh harness session.
    */
-  assistant(sessionId: string, message: ChatMessage, onJobStarted?: (statusUrl: string) => void): Promise<ChatMessage> {
+  assistant(
+    sessionId: string,
+    message: ChatMessage,
+    history: ChatMessage[],
+    onJobStarted?: (statusUrl: string) => void
+  ): Promise<ChatMessage> {
     if (environment.mockRequests) {
       return new Promise<ChatMessage>((resolve) => {
         setTimeout(() => {
@@ -84,7 +100,7 @@ export class ChatService {
       });
     } else {
       // Sent in the body so long prompts aren't limited by URL length
-      const params = { sessionId: sessionId, prompt: message.text };
+      const params = { sessionId: sessionId, prompt: message.text, history: this.toHistory(history) };
 
       return firstValueFrom(this.http.post<JobStartResponse>(apiBase() + 'api/chat/assistant/start', params))
         .then(({ jobId }) => {
@@ -107,6 +123,20 @@ export class ChatService {
    */
   resumePrompt(statusUrl: string): Promise<ChatMessage> {
     return pollJob<ServerChatResponse>(this.http, statusUrl).then((response) => this.toChatMessage(response));
+  }
+
+  /**
+   * Keeps only real conversation turns: not the "thinking" placeholder
+   * (`loading`), nor the error and interruption notices, which are
+   * `purpose: 'info'` and were never part of what the agent said.
+   */
+  private toHistory(messages: ChatMessage[]): { type: 'USER' | 'AI', content: string }[] {
+    return messages
+      .filter(m => m.purpose === 'standard' && !m.loading && m.text?.trim())
+      .map(m => ({
+        type: m.sender === 'user' ? 'USER' : 'AI',
+        content: m.text
+      }));
   }
 
   private toChatMessage(response: ServerChatResponse): ChatMessage {

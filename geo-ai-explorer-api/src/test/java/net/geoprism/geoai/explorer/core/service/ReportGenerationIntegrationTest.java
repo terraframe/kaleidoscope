@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +25,8 @@ import net.geoprism.geoai.explorer.core.config.TestConfiguration;
 import net.geoprism.geoai.explorer.core.entity.Fact;
 import net.geoprism.geoai.explorer.core.entity.Project;
 import net.geoprism.geoai.explorer.core.mock.MockDataTest;
+import net.geoprism.geoai.explorer.core.model.HistoryMessage;
+import net.geoprism.geoai.explorer.core.model.HistoryMessageType;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.SectionData;
 
@@ -138,13 +141,19 @@ public class ReportGenerationIntegrationTest extends MockDataTest
   @Test
   public void testAssistantRemembersConversation() throws InterruptedException, ExecutionException, TimeoutException
   {
+    // Each turn runs in a fresh harness session, so the conversation is
+    // remembered only through the history passed in.
     String sessionId = UUID.randomUUID().toString();
+    List<HistoryMessage> history = new ArrayList<>();
 
-    Message first = service.assistant(sessionId, "I am writing a report for the Upper Guadalupe River project. Please remember the codeword PELICAN for later. Reply with a short acknowledgement.");
+    String prompt = "I am writing a report for the Upper Guadalupe River project. Please remember the codeword PELICAN for later. Reply with a short acknowledgement.";
+    Message first = service.assistant(sessionId, history, prompt);
+    history.add(new HistoryMessage(HistoryMessageType.USER, prompt));
+    history.add(new HistoryMessage(HistoryMessageType.AI, first.getContent()));
 
     System.out.println(first.getContent());
 
-    Message second = service.assistant(sessionId, "What was the codeword I asked you to remember? Reply with the codeword only.");
+    Message second = service.assistant(sessionId, history, "What was the codeword I asked you to remember? Reply with the codeword only.");
 
     System.out.println(second.getContent());
 

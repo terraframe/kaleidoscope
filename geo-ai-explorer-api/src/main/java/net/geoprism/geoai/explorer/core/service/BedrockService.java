@@ -1,7 +1,7 @@
 package net.geoprism.geoai.explorer.core.service;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import net.geoprism.geoai.explorer.core.config.AppProperties;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
+import net.geoprism.geoai.explorer.core.model.HistoryMessage;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.PromptResponse;
 import net.geoprism.geoai.explorer.core.model.SectionData;
@@ -106,6 +107,8 @@ public class BedrockService
     volatile String              stopReason;
 
     volatile String              finalMessage     = "";
+
+    volatile int                 reasoningChars;
   }
 
   @Autowired
@@ -123,9 +126,24 @@ public class BedrockService
   @Autowired
   private ResponseFormatResolver responseFormats;
 
-  public Message prompt(String sessionId, String inputText) throws InterruptedException, ExecutionException, TimeoutException
+  /**
+   * @param sessionId The conversation's ID, as the browser holds it. Only
+   *          echoed back and logged: the harness is not asked to remember
+   *          anything under it (see below).
+   * @param history The conversation so far, oldest first, not including
+   *          inputText.
+   */
+  public Message prompt(String sessionId, List<HistoryMessage> history, String inputText) throws InterruptedException, ExecutionException, TimeoutException
   {
-    String harnessSessionId = normalizeSessionId(sessionId);
+    /*
+     * AgentCore Memory is disabled in the deployed environment, so a harness
+     * session forgets the conversation once its VM goes idle (~15 minutes).
+     * Instead of reusing a session, every turn (and every retry of a turn)
+     * runs in a fresh one and is sent the conversation itself. Reusing the
+     * conversation's ID here would make a still-warm session see the earlier
+     * turns twice: once from its own state and once from the history.
+     */
+    String harnessSessionId = UUID.randomUUID().toString();
 
     /*
      * The response format decides how the answer is requested (model settings
@@ -133,7 +151,15 @@ public class BedrockService
      * tool results use short location handles instead of full URIs.
      */
     ResponseFormat format = responseFormats.get();
-    LocationHandles handles = format.handles(harnessSessionId);
+    LocationHandles handles = format.handles();
+
+    /*
+     * Earlier answers hold full URIs in their links: give the model the same
+     * handles it is asked to write.
+     */
+    List<HarnessMessage> messages = HarnessHistory.toHarnessMessages(shortenLinks(history, handles), inputText);
+
+    log.info("Invoking chat AgentCore harness for conversation {} in harness session {} with {} message(s)", sessionId, harnessSessionId, messages.size());
 
     HarnessModelConfiguration model = HarnessModelConfiguration.builder() //
         .bedrockModelConfig(format.modelConfig(properties.getBedrockModel())) //
@@ -144,7 +170,7 @@ public class BedrockService
         properties.getChatAgentHarnessEndpoint(), //
         harnessSessionId, //
         chatPromptService.getPrompt(), //
-        inputText, //
+        messages, //
         model, //
         toolService.getPromptTools(), //
         handles);
@@ -169,8 +195,7 @@ public class BedrockService
     message.setContent(value.replaceFirst("<name>(.*?)<\\/name>", "").trim());
 
     /*
-     * Preserve your application's original session ID rather than exposing the
-     * normalized AgentCore session ID.
+     * Echo the conversation's ID, not the per-turn harness session ID.
      */
     String mapStatement = MapStatementValidator.validate(response.getMapStatement());
 
@@ -198,7 +223,7 @@ public class BedrockService
         properties.getChatAgentHarnessEndpoint(), //
         UUID.randomUUID().toString(), //
         reportPromptService.getReportGenerationPrompt(), //
-        inputText, //
+        HarnessHistory.toHarnessMessages(List.of(), inputText), //
         reportModel(), //
         toolService.getReportTools(), //
         LocationHandles.NONE).text();
@@ -206,14 +231,19 @@ public class BedrockService
     return stripBeforeHeading(stripCodeFence(response), selection.getName());
   }
 
-  public Message assistant(String sessionId, String inputText) throws InterruptedException, ExecutionException, TimeoutException
+  /**
+   * @param history The conversation so far, oldest first, not including
+   *          inputText. Like the chat agent, every turn runs in a fresh harness
+   *          session and is sent the conversation itself.
+   */
+  public Message assistant(String sessionId, List<HistoryMessage> history, String inputText) throws InterruptedException, ExecutionException, TimeoutException
   {
     String response = invokeHarness( //
         properties.getChatAgentHarnessArn(), //
         properties.getChatAgentHarnessEndpoint(), //
-        reportSessionId(sessionId), //
+        UUID.randomUUID().toString(), //
         reportPromptService.getReportAssistantPrompt(), //
-        inputText, //
+        HarnessHistory.toHarnessMessages(history, inputText), //
         reportModel(), //
         toolService.getReportTools(), //
         LocationHandles.NONE).text();
@@ -242,18 +272,19 @@ public class BedrockService
   }
 
   /**
-   * The harness session of the report assistant for a chat session. It is
-   * stable, so the assistant keeps the conversation across turns, and distinct
-   * from the chat agent's session, so the two conversations do not mix.
+   * The history with the links of earlier answers shortened into handles.
    */
-  static String reportSessionId(String sessionId)
+  private static List<HistoryMessage> shortenLinks(List<HistoryMessage> history, LocationHandles handles)
   {
-    if (sessionId == null || sessionId.isBlank())
+    if (history == null)
     {
-      return "report-" + UUID.randomUUID();
+      return List.of();
     }
 
-    return "report-" + UUID.nameUUIDFromBytes(sessionId.getBytes(StandardCharsets.UTF_8));
+    return history.stream() //
+        .filter(message -> message != null) //
+        .map(message -> new HistoryMessage(message.getType(), handles.shortenMarkdown(message.getContent()))) //
+        .toList();
   }
 
   private ToolExecution executeToolCall(ToolCall call, LocationHandles handles)
@@ -282,17 +313,24 @@ public class BedrockService
     }
   }
 
-  private HarnessResult invokeHarness(String harnessArn, String endpoint, String sessionId, String systemPrompt, String inputText, HarnessModelConfiguration model, List<HarnessTool> tools, LocationHandles handles) throws InterruptedException, ExecutionException, TimeoutException
+  private HarnessResult invokeHarness(String harnessArn, String endpoint, String sessionId, String systemPrompt, List<HarnessMessage> messages, HarnessModelConfiguration model, List<HarnessTool> tools, LocationHandles handles) throws InterruptedException, ExecutionException, TimeoutException
   {
     validateHarnessConfiguration(harnessArn);
     validateSessionId(sessionId);
 
     List<ToolResponse> toolResponses = new LinkedList<>();
 
-    HarnessMessage nextMessage = HarnessMessage.builder() //
-        .role(HarnessConversationRole.USER) //
-        .content(HarnessContentBlock.builder().text(inputText).build()) //
-        .build();
+    /*
+     * Why each model message of this invocation ended, in order. When there is
+     * no answer these say why (e.g. max_tokens, malformed_tool_use).
+     */
+    List<String> stopReasons = new ArrayList<>();
+
+    /*
+     * The first round sends the conversation; later rounds send only the tool
+     * results, which the harness session appends to it.
+     */
+    List<HarnessMessage> nextMessages = messages;
 
     try (BedrockAgentCoreAsyncClient client = getClient())
     {
@@ -306,7 +344,7 @@ public class BedrockService
                 .build()) //
             .tools(tools) //
             .model(model) //
-            .messages(nextMessage);
+            .messages(nextMessages);
 
         if (endpoint != null && !endpoint.isBlank())
         {
@@ -315,11 +353,19 @@ public class BedrockService
 
         HarnessTurn turn = streamHarness(client, requestBuilder.build());
 
+        stopReasons.add(turn.stopReason);
+
+        log.info("Harness session {} round {} stopped: {} (text: {} chars, reasoning: {} chars, tool calls: {})", sessionId, round + 1, turn.stopReason, turn.text.length(), turn.reasoningChars, turn.pendingToolCalls.size());
+
         if (!"tool_use".equals(turn.stopReason) || turn.pendingToolCalls.isEmpty())
         {
           if (turn.finalMessage.isBlank())
           {
-            throw new GenericRestException("AgentCore harness completed without returning a final assistant message.");
+            String reasons = String.join(", ", stopReasons);
+
+            log.warn("Harness session {} returned no final assistant message. Stop reasons: [{}]. Text of the last message: {}", sessionId, reasons, abbreviate(turn.text.toString().trim(), 2000));
+
+            throw new GenericRestException("AgentCore harness completed without returning a final assistant message (stop reasons: " + reasons + ").");
           }
 
           return new HarnessResult(turn.finalMessage, toolResponses);
@@ -334,10 +380,10 @@ public class BedrockService
             .map(ToolExecution::response) //
             .forEach(toolResponses::add);
 
-        nextMessage = HarnessMessage.builder() //
+        nextMessages = List.of(HarnessMessage.builder() //
             .role(HarnessConversationRole.USER) //
             .content(executions.stream().map(ToolExecution::toContentBlock).toList()) //
-            .build();
+            .build());
       }
     }
 
@@ -352,6 +398,7 @@ public class BedrockService
       if (event instanceof HarnessMessageStartEvent)
       {
         turn.text.setLength(0);
+        turn.reasoningChars = 0;
         turn.messageToolCalls.clear();
       }
       else if (event instanceof HarnessContentBlockStartEvent startEvent)
@@ -375,6 +422,10 @@ public class BedrockService
         if (delta.type() == HarnessContentBlockDelta.Type.TEXT && delta.text() != null)
         {
           turn.text.append(delta.text());
+        }
+        else if (delta.type() == HarnessContentBlockDelta.Type.REASONING_CONTENT && delta.reasoningContent() != null && delta.reasoningContent().text() != null)
+        {
+          turn.reasoningChars += delta.reasoningContent().text().length();
         }
         else if (delta.type() == HarnessContentBlockDelta.Type.TOOL_USE && delta.toolUse() != null)
         {
@@ -408,35 +459,14 @@ public class BedrockService
     return turn;
   }
 
-  private String normalizeSessionId(String sessionId)
+  private static String abbreviate(String text, int max)
   {
-    /*
-     * AgentCore harness session IDs must contain 33–100 characters and match
-     * [a-zA-Z0-9][a-zA-Z0-9-_]*.
-     */
-    if (isValidSessionId(sessionId))
+    if (text == null || text.isEmpty())
     {
-      return sessionId;
+      return "(none)";
     }
 
-    String prefix = sessionId == null || sessionId.isBlank() ? "session" : sessionId.replaceAll("[^a-zA-Z0-9_-]", "_");
-
-    if (!Character.isLetterOrDigit(prefix.charAt(0)))
-    {
-      prefix = "session-" + prefix;
-    }
-
-    /*
-     * Avoid exceeding AgentCore's 100-character maximum after adding the UUID.
-     */
-    int maximumPrefixLength = 100 - 1 - 36;
-
-    if (prefix.length() > maximumPrefixLength)
-    {
-      prefix = prefix.substring(0, maximumPrefixLength);
-    }
-
-    return prefix + "-" + UUID.randomUUID();
+    return text.length() <= max ? text : text.substring(0, max) + "... (" + text.length() + " chars)";
   }
 
   private boolean isValidSessionId(String sessionId)

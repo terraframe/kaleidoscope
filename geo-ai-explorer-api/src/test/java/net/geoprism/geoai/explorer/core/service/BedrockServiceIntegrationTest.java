@@ -13,6 +13,7 @@ import static net.geoprism.geoai.explorer.core.service.ChatAgentAssertions.check
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,6 +33,8 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 
 import net.geoprism.geoai.explorer.core.config.TestConfiguration;
 import net.geoprism.geoai.explorer.core.mock.MockDataTest;
+import net.geoprism.geoai.explorer.core.model.HistoryMessage;
+import net.geoprism.geoai.explorer.core.model.HistoryMessageType;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.NameResolutionResult;
 import net.geoprism.geoai.explorer.core.service.search.BasicSearchService;
@@ -71,7 +74,7 @@ public class BedrockServiceIntegrationTest extends MockDataTest
   {
     String sessionId = UUID.randomUUID().toString();
 
-    Message message = service.prompt(sessionId, "Give me the value of a structure with the name 849W84F9+M6C-4-5-3-4");
+    Message message = service.prompt(sessionId, List.of(), "Give me the value of a structure with the name 849W84F9+M6C-4-5-3-4");
 
     assertNoProblems(checkLocationSetWhenAmbiguous(message));
 
@@ -96,6 +99,31 @@ public class BedrockServiceIntegrationTest extends MockDataTest
   }
 
   @Test
+  public void testPrompt_FollowUpUsesHistory() throws InterruptedException, ExecutionException, TimeoutException
+  {
+    // Each turn runs in a fresh harness session, so the conversation is
+    // remembered only through the history passed in.
+    String sessionId = UUID.randomUUID().toString();
+    List<HistoryMessage> history = new ArrayList<>();
+
+    String prompt = "Give me the value of a structure with the name 849W84F9+M6C-4-5-3-4";
+    Message message = service.prompt(sessionId, history, prompt);
+    history.add(new HistoryMessage(HistoryMessageType.USER, prompt));
+    history.add(new HistoryMessage(HistoryMessageType.AI, message.getContent()));
+
+    Assert.assertTrue(message.getContent(), message.getContent().contains("431,826"));
+
+    // Only answerable from the earlier turn
+    message = service.prompt(sessionId, history, "What is its code?");
+
+    System.out.println(message.getContent());
+
+    Assert.assertTrue(message.getContent(), message.getContent().contains("2012X"));
+    Assert.assertFalse(message.getContent(), message.getContent().contains("loc:"));
+    Assert.assertEquals(sessionId, message.getSessionId());
+  }
+
+  @Test
   public void testPrompt_Mappable() throws InterruptedException, ExecutionException, TimeoutException
   {
     when(searchService.nameResolution(anyString())).thenReturn(List.of( //
@@ -111,7 +139,7 @@ public class BedrockServiceIntegrationTest extends MockDataTest
 
     String sessionId = UUID.randomUUID().toString();
 
-    Message message = service.prompt(sessionId, "How many land parcels at risk with the no mitigation flood scenario?");
+    Message message = service.prompt(sessionId, List.of(), "How many land parcels at risk with the no mitigation flood scenario?");
 
     assertNoProblems(checkLocationSetWhenAmbiguous(message));
 
@@ -149,7 +177,7 @@ public class BedrockServiceIntegrationTest extends MockDataTest
 
     ));
 
-    Message message = service.prompt(UUID.randomUUID().toString(), "what is the total population of a structure with the name structure_25?");
+    Message message = service.prompt(UUID.randomUUID().toString(), List.of(), "what is the total population of a structure with the name structure_25?");
 
     assertNoProblems(checkLocationSetWhenAmbiguous(message));
 
@@ -167,7 +195,7 @@ public class BedrockServiceIntegrationTest extends MockDataTest
   {
     when(queryService.select(anyString())).thenReturn(List.of(Map.of("totalPopulation", 5432)));
 
-    Message message = service.prompt(UUID.randomUUID().toString(), "How many people are in the project area with a code of '1'?");
+    Message message = service.prompt(UUID.randomUUID().toString(), List.of(), "How many people are in the project area with a code of '1'?");
 
     assertNoProblems(checkLocationSetWhenAmbiguous(message));
 
@@ -190,7 +218,7 @@ public class BedrockServiceIntegrationTest extends MockDataTest
   {
     when(queryService.select(anyString())).thenReturn(List.of(Map.of("totalValue", 1000)));
 
-    Message message = service.prompt(UUID.randomUUID().toString(), "What is the total value of structures at risk with the no mitigation scenario versus the combo plan scenario?");
+    Message message = service.prompt(UUID.randomUUID().toString(), List.of(), "What is the total value of structures at risk with the no mitigation scenario versus the combo plan scenario?");
 
     assertNoProblems(checkLocationSetWhenAmbiguous(message));
 
@@ -212,7 +240,7 @@ public class BedrockServiceIntegrationTest extends MockDataTest
   @Test
   public void testPrompt_NoQueryNeeded() throws InterruptedException, ExecutionException, TimeoutException
   {
-    Message message = service.prompt(UUID.randomUUID().toString(), "Hello! What kinds of questions can you help me with?");
+    Message message = service.prompt(UUID.randomUUID().toString(), List.of(), "Hello! What kinds of questions can you help me with?");
 
     assertNoProblems(checkLocationSetWhenAmbiguous(message));
 
@@ -229,7 +257,7 @@ public class BedrockServiceIntegrationTest extends MockDataTest
   {
     when(queryService.select(anyString())).thenReturn(List.of(Map.of("wkt", "POINT (-122.03 37.22)")));
 
-    Message message = service.prompt(UUID.randomUUID().toString(), "What is the WKT geometry of the structure with the code 2012X?");
+    Message message = service.prompt(UUID.randomUUID().toString(), List.of(), "What is the WKT geometry of the structure with the code 2012X?");
 
     assertNoProblems(checkLocationSetWhenAmbiguous(message));
 

@@ -45,28 +45,55 @@ The dataset contains interconnected information about:
 Key relationships include flood risk assessment, water flow patterns, and population impact analysis, all connected through a robust spatial data structure.
 `;
 
-export function parseText(m: ChatMessage): ChatMessage {
-    const message = { ...m };
+// Standard markdown links: [Label](https://example.com)
+const MARKDOWN_LINK_PATTERN = /\[([^\]]+)\]\(([^)]+)\)/g;
 
-    // Standard markdown links: [Label](https://example.com)
-    const markdownLinkPattern = /\[([^\]]+)\]\(([^)]+)\)/g;
+// Markdown autolinks: <https://example.com>
+const AUTOLINK_PATTERN = /<(https?:\/\/[^>]+)>/g;
 
-    // Markdown autolinks: <https://example.com>
-    const autolinkPattern = /<(https?:\/\/[^>]+)>/g;
+// Markdown code: fenced blocks (``` or ~~~, running to the end of the text if
+// never closed) and inline code spans (a run of backticks closed by a run of
+// the same length).
+const CODE_PATTERN = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|(`+)[\s\S]+?\1/g;
 
-    message.parsedText = message.text
+function rewriteLocationLinks(text: string): string {
+    return text
         .replace(
-            markdownLinkPattern,
+            MARKDOWN_LINK_PATTERN,
             (_all, label: string, uri: string) => {
                 return `[${label}](#/internalLocationInspect/${encodeURIComponent(uri)})`;
             }
         )
         .replace(
-            autolinkPattern,
+            AUTOLINK_PATTERN,
             (_all, uri: string) => {
                 return `[${uri}](#/internalLocationInspect/${encodeURIComponent(uri)})`;
             }
         );
+}
+
+/**
+ * Points the location links in a chat response at the
+ * `#/internalLocationInspect/<uri>` hash that AichatComponent intercepts.
+ *
+ * Code is left alone: markdown isn't rendered inside it, so a rewritten link
+ * would show up as raw `[uri](#/internalLocationInspect/...)` text. This
+ * matters most for SPARQL, whose `<http://...>` IRIs look exactly like
+ * markdown autolinks.
+ */
+export function parseText(m: ChatMessage): ChatMessage {
+    const message = { ...m };
+    const text = message.text ?? '';
+
+    let parsed = '';
+    let last = 0;
+
+    for (const code of text.matchAll(CODE_PATTERN)) {
+        parsed += rewriteLocationLinks(text.slice(last, code.index)) + code[0];
+        last = code.index! + code[0].length;
+    }
+
+    message.parsedText = parsed + rewriteLocationLinks(text.slice(last));
 
     return message;
 }

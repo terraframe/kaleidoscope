@@ -129,7 +129,7 @@ public class StructuredJsonResponseFormat implements ResponseFormat
   }
 
   @Override
-  public LocationHandles handles(String sessionId)
+  public LocationHandles handles()
   {
     return LocationHandles.NONE;
   }

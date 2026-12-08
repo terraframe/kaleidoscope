@@ -112,4 +112,21 @@ public class LocationHandlesTest
     assertEquals("[A](loc:1)", LocationHandles.NONE.expandMarkdown("[A](loc:1)"));
     assertNull(LocationHandles.NONE.uriFor("loc:1"));
   }
+
+  @Test
+  public void testShortenMarkdownRoundTrips()
+  {
+    LocationHandles handles = new LocationHandles("https://localhost:4200/graph");
+
+    String answer = "The value of [Structure 2012X](https://localhost:4200/lpg#Structure-2012X) is 431,826. [Study Area 1](<https://localhost:4200/lpg#StudyArea-1>) contains it.";
+
+    String shortened = handles.shortenMarkdown(answer);
+
+    assertEquals("The value of [Structure 2012X](loc:1) is 431,826. [Study Area 1](loc:2) contains it.", shortened);
+    assertEquals("The value of [Structure 2012X](https://localhost:4200/lpg#Structure-2012X) is 431,826. [Study Area 1](https://localhost:4200/lpg#StudyArea-1) contains it.", handles.expandMarkdown(shortened));
+
+    // The same URI keeps its handle, so the model can use it in SPARQL
+    assertEquals("SELECT * WHERE { <https://localhost:4200/lpg#Structure-2012X> ?p ?o }", handles.expandSparql("SELECT * WHERE { loc:1 ?p ?o }"));
+    assertEquals(answer, LocationHandles.NONE.shortenMarkdown(answer));
+  }
 }
