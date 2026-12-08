@@ -100,10 +100,10 @@ public class SpnChatPromptService extends ChatPromptService
         Query you execute with the query tool. It only needs to count, so it does not fetch geometries:
 
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-        PREFIX obj: <https://spn.geoprism.net#>
+        PREFIX obj: <%1$s>
 
         SELECT (COUNT(DISTINCT ?parcel) AS ?parcelCount)
-        FROM <https://spn.geoprism.net/spn>
+        FROM <%2$s>
         WHERE {
           ?scenario rdf:type obj:FloodScenario .
           ?scenario obj:GeoObject-code "1" .
@@ -116,10 +116,10 @@ public class SpnChatPromptService extends ChatPromptService
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
         PREFIX geo: <http://www.opengis.net/ont/geosparql#>
-        PREFIX obj: <https://spn.geoprism.net#>
+        PREFIX obj: <%1$s>
 
         SELECT DISTINCT ?uri ?type ?code ?label ?wkt ?landUse ?lotAcres ?mailAddress
-        FROM <https://spn.geoprism.net/spn>
+        FROM <%2$s>
         WHERE {
           ?scenario rdf:type obj:FloodScenario .
           ?scenario obj:GeoObject-code "1" .
@@ -150,10 +150,10 @@ public class SpnChatPromptService extends ChatPromptService
 
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-        PREFIX obj: <https://spn.geoprism.net#>
+        PREFIX obj: <%1$s>
 
         SELECT (SUM(?pop2pmu65) as ?totalPopulation)
-        FROM <https://spn.geoprism.net/spn>
+        FROM <%2$s>
         WHERE {
           SELECT DISTINCT ?structure ?pop2pmu65
           WHERE {

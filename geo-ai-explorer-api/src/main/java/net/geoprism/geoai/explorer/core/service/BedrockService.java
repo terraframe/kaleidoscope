@@ -22,14 +22,14 @@ import net.geoprism.geoai.explorer.core.model.History;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.PromptResponse;
 import net.geoprism.geoai.explorer.core.model.ToolResponse;
+import net.geoprism.geoai.explorer.core.service.format.LocationHandles;
+import net.geoprism.geoai.explorer.core.service.format.ResponseFormat;
+import net.geoprism.geoai.explorer.core.service.format.ResponseFormatResolver;
 import net.geoprism.geoai.explorer.core.service.prompt.ChatPromptService;
 import net.geoprism.geoai.explorer.core.service.prompt.MapItPromptService;
 import net.geoprism.geoai.explorer.core.service.prompt.ReportPromptService;
-import software.amazon.awssdk.core.document.Document;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.bedrockagentcore.BedrockAgentCoreAsyncClient;
-import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockApiFormat;
-import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockModelConfig;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlock;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlockDelta;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlockDeltaEvent;
@@ -39,6 +39,7 @@ import software.amazon.awssdk.services.bedrockagentcore.model.HarnessConversatio
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMessage;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMessageStartEvent;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMessageStopEvent;
+import software.amazon.awssdk.services.bedrockagentcore.model.HarnessMetadataEvent;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessModelConfiguration;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessSystemContentBlock;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessTool;
@@ -64,7 +65,12 @@ public class BedrockService
   {
   }
 
-  private record ToolExecution(ToolCall call, HarnessToolUseStatus status, ToolResponse response)
+  /**
+   * @param modelText
+   *          The tool result as the model sees it (with location handles in
+   *          place of URIs, when the response format uses them).
+   */
+  private record ToolExecution(ToolCall call, HarnessToolUseStatus status, ToolResponse response, String modelText)
   {
     HarnessContentBlock toContentBlock()
     {
@@ -74,7 +80,7 @@ public class BedrockService
               .type(HarnessToolUseType.TOOL_USE) //
               .status(status) //
               .content(HarnessToolResultContentBlock.builder() //
-                  .text(response.getText()) //
+                  .text(modelText) //
                   .build())
               .build())
           .build();
@@ -113,68 +119,23 @@ public class BedrockService
   @Autowired
   private ToolService         toolService;
 
+  @Autowired
+  private ResponseFormatResolver responseFormats;
+
   public Message prompt(String sessionId, String inputText) throws InterruptedException, ExecutionException, TimeoutException
   {
     String harnessSessionId = normalizeSessionId(sessionId);
 
-    String schema = JsonMapper.shared()
-        .writeValueAsString(Document.mapBuilder() //
-            .putString("type", "object") //
-            .putBoolean("additionalProperties", false) //
-            .putDocument("properties", Document.mapBuilder() //
-                .putDocument("text", Document.mapBuilder() //
-                    .putString("type", "string") //
-                    .putString("description", "The final response to the user, formatted as markdown") //
-                    .build()) //
-                .putDocument("ambiguous", Document.mapBuilder() //
-                    .putString("type", "boolean") //
-                    .putString("description", "true only when the name resolution tool returned more than one possible match and you are asking the user to choose between them. Otherwise false.") //
-                    .build()) //
-                .putDocument("mapIt", Document.mapBuilder() //
-                    .putString("type", "boolean") //
-                    .putString("description", "true only when the text describes the result set returned by a single invocation of the SPARQL query tool and that result set contains locations that can be drawn on a map (for example, \"200 land parcels are at risk under the No Mitigation scenario\"). Set it to false when the text is about a single object, even if you found that object with a SPARQL query.") //
-                    .build()) //
-                .putDocument("mapStatement", Document.mapBuilder() //
-                    .putString("type", "string") //
-                    .putString("description", "Required whenever mapIt is true, and omitted otherwise: a SPARQL SELECT statement, which you do not execute, that allows the end user to audit the results visually on a map by querying the lowest-level objects the answer is based on. It must select ?uri ?type ?code ?label ?wkt, retrieving ?wkt in an OPTIONAL block.") //
-                    .build()) //
-                .putDocument("reasoning", Document.mapBuilder() //
-                    .putString("type", "string") //
-                    .putString("description", "Optional reasoning information from the agent about how the response was produced.") //
-                    .build()) //
-                .build()) //
-            .putList("required", List.of(Document.fromString("text"), Document.fromString("ambiguous"), Document.fromString("mapIt"))) //
-            .build()
-            .unwrap());
-
-    Document outputSchema = Document.mapBuilder() //
-        .putString("type", "json_schema") //
-        .putDocument("structure", Document.mapBuilder() //
-            .putDocument("jsonSchema", Document.mapBuilder() //
-                .putString("name", "MessageResult") //
-                .putString("description", "Structure for the chat response message") //
-                .putString("schema", schema) //
-                .build()) //
-            .build()) //
-        .build();
+    /*
+     * The response format decides how the answer is requested (model settings
+     * and the output section of the prompt) and how it is parsed, and whether
+     * tool results use short location handles instead of full URIs.
+     */
+    ResponseFormat format = responseFormats.get();
+    LocationHandles handles = format.handles(harnessSessionId);
 
     HarnessModelConfiguration model = HarnessModelConfiguration.builder() //
-        .bedrockModelConfig(HarnessBedrockModelConfig.builder() //
-            .modelId(properties.getBedrockModel()) //
-            .apiFormat(HarnessBedrockApiFormat.CONVERSE_STREAM) //
-            .additionalParams(Document.mapBuilder() //
-                .putDocument("additionalModelRequestFields", Document.mapBuilder() //
-                    .putDocument("text", Document.mapBuilder() //
-                        .putDocument("format", Document.mapBuilder() //
-                            .putBoolean("strict", true)
-                            .build())
-                        .build())
-                    .build()) //
-                .putDocument("outputConfig", Document.mapBuilder() //
-                    .putDocument("textFormat", outputSchema)
-                    .build()) //
-                .build()) //
-            .build()) //
+        .bedrockModelConfig(format.modelConfig(properties.getBedrockModel())) //
         .build();
 
     HarnessResult result = invokeHarness( //
@@ -184,9 +145,12 @@ public class BedrockService
         chatPromptService.getPrompt(), //
         inputText, //
         model, //
-        toolService.getPromptTools());
+        toolService.getPromptTools(), //
+        handles);
 
-    PromptResponse response = JsonMapper.shared().readerFor(PromptResponse.class).readValue(result.text);
+    log.debug("Chat response ({} format): {}", format.name(), result.text());
+
+    PromptResponse response = format.parse(result.text(), handles);
 
     String value = response.getText();
 
@@ -246,7 +210,8 @@ public class BedrockService
         mapItPromptService.getPrompt(), //
         text, //
         null, // No custom model needed
-        new LinkedList<>()).text();
+        new LinkedList<>(), //
+        LocationHandles.NONE).text();
 
     /*
      * Retaining the workaround from the old implementation.-
@@ -265,7 +230,8 @@ public class BedrockService
         reportPromptService.getPrompt(), //
         inputText, //
         null, // No custom model needed
-        toolService.getReportTools()).text();
+        toolService.getReportTools(), //
+        LocationHandles.NONE).text();
 
     /*
      * Retaining the workaround from the old implementation.-
@@ -275,23 +241,33 @@ public class BedrockService
     return stripCodeFence(response);
   }
 
-  private ToolExecution executeToolCall(ToolCall call)
+  private ToolExecution executeToolCall(ToolCall call, LocationHandles handles)
   {
     try
     {
-      JsonNode input = JsonMapper.shared().readTree(call.input().isEmpty() ? "{}" : call.input().toString());
+      /*
+       * The model may refer to objects by handle (and to the graph by its
+       * placeholder) in the SPARQL it writes: expand them before running it.
+       */
+      String rawInput = call.input().isEmpty() ? "{}" : call.input().toString();
 
-      return new ToolExecution(call, HarnessToolUseStatus.SUCCESS, toolService.execute(call.name(), input));
+      JsonNode input = JsonMapper.shared().readTree(handles.expandSparql(rawInput));
+
+      ToolResponse response = toolService.execute(call.name(), input);
+
+      return new ToolExecution(call, HarnessToolUseStatus.SUCCESS, response, handles.shorten(response.getText()));
     }
     catch (Exception e)
     {
       log.error("Inline tool {} failed", call.name(), e);
 
-      return new ToolExecution(call, HarnessToolUseStatus.ERROR, ToolResponse.builder().name(call.name()).text("Tool error: " + e.getMessage()).build());
+      ToolResponse response = ToolResponse.builder().name(call.name()).text("Tool error: " + e.getMessage()).build();
+
+      return new ToolExecution(call, HarnessToolUseStatus.ERROR, response, handles.shorten(response.getText()));
     }
   }
 
-  private HarnessResult invokeHarness(String harnessArn, String endpoint, String sessionId, String systemPrompt, String inputText, HarnessModelConfiguration model, List<HarnessTool> tools) throws InterruptedException, ExecutionException, TimeoutException
+  private HarnessResult invokeHarness(String harnessArn, String endpoint, String sessionId, String systemPrompt, String inputText, HarnessModelConfiguration model, List<HarnessTool> tools, LocationHandles handles) throws InterruptedException, ExecutionException, TimeoutException
   {
     validateHarnessConfiguration(harnessArn);
     validateSessionId(sessionId);
@@ -335,7 +311,7 @@ public class BedrockService
         }
 
         List<ToolExecution> executions = turn.pendingToolCalls.stream() //
-            .map(this::executeToolCall) //
+            .map(call -> executeToolCall(call, handles)) //
             .toList();
 
         executions.stream() //
@@ -395,6 +371,10 @@ public class BedrockService
                                                           // fragments
           }
         }
+      }
+      else if (event instanceof HarnessMetadataEvent metadataEvent && metadataEvent.usage() != null)
+      {
+        log.debug("Harness model call usage: inputTokens={} outputTokens={}", metadataEvent.usage().inputTokens(), metadataEvent.usage().outputTokens());
       }
       else if (event instanceof HarnessMessageStopEvent stopEvent)
       {

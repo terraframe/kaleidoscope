@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import net.geoprism.geoai.explorer.core.config.AppProperties;
+import net.geoprism.geoai.explorer.core.service.format.ResponseFormatResolver;
+import net.geoprism.geoai.explorer.core.service.format.SectionedResponseFormat;
 
 /**
  * Fast, deterministic guards on the chat agent prompts (no LLM calls). These
@@ -50,6 +52,30 @@ public class ChatPromptServiceTest
   {
     KaleidoscopeChatPromptService service = new KaleidoscopeChatPromptService();
     ReflectionTestUtils.setField(service, "properties", properties());
+    return service.getPrompt();
+  }
+
+  private static ResponseFormatResolver sectioned()
+  {
+    ResponseFormatResolver resolver = mock(ResponseFormatResolver.class);
+    when(resolver.get()).thenReturn(new SectionedResponseFormat());
+    return resolver;
+  }
+
+  static String spnSectionedChatPrompt()
+  {
+    SpnChatPromptService service = new SpnChatPromptService();
+    ReflectionTestUtils.setField(service, "properties", properties());
+    ReflectionTestUtils.setField(service, "metadata", new SpnMetadataService());
+    ReflectionTestUtils.setField(service, "responseFormats", sectioned());
+    return service.getPrompt();
+  }
+
+  static String kaleidoscopeSectionedChatPrompt()
+  {
+    KaleidoscopeChatPromptService service = new KaleidoscopeChatPromptService();
+    ReflectionTestUtils.setField(service, "properties", properties());
+    ReflectionTestUtils.setField(service, "responseFormats", sectioned());
     return service.getPrompt();
   }
 
@@ -104,5 +130,33 @@ public class ChatPromptServiceTest
 
     assertTrue(spn.length() <= SPN_CHAT_PROMPT_BUDGET, "Spn chat prompt is " + spn.length() + " chars, budget is " + SPN_CHAT_PROMPT_BUDGET);
     assertTrue(kaleidoscope.length() <= KALEIDOSCOPE_CHAT_PROMPT_BUDGET, "Kaleidoscope chat prompt is " + kaleidoscope.length() + " chars, budget is " + KALEIDOSCOPE_CHAT_PROMPT_BUDGET);
+  }
+
+  @Test
+  public void testSectionedPrompts()
+  {
+    for (String prompt : new String[] { spnSectionedChatPrompt(), kaleidoscopeSectionedChatPrompt() })
+    {
+      // The output contract is the sections, not JSON
+      assertTrue(prompt.contains("5. Write the response in the sections described below."));
+      assertTrue(prompt.contains("### ANSWER"));
+      assertTrue(prompt.contains("### MAP_STATEMENT"));
+      assertTrue(prompt.contains("You may format the ANSWER section with markdown."));
+      assertTrue(!prompt.contains("JSON object"), "The sectioned prompt still describes a JSON response");
+      assertTrue(!prompt.contains("the text field"), "The sectioned prompt still refers to the text field");
+
+      // Locations are referenced by handle, and the graph by its placeholder
+      assertTrue(prompt.contains("[Structure 2012X](loc:12)"));
+      assertTrue(!prompt.contains("full URI of the location"));
+      assertTrue(prompt.contains("<GRAPH>"));
+      assertTrue(!prompt.contains("https://spn.geoprism.net/spn"), "The sectioned prompt contains the real graph IRI");
+
+      // The rest of the prompt is unchanged
+      assertTrue(prompt.contains("Map Statement (visual audit)"));
+      assertTrue(prompt.contains("Do NOT select ?wkt"));
+    }
+
+    assertTrue(spnSectionedChatPrompt().length() <= SPN_CHAT_PROMPT_BUDGET);
+    assertTrue(kaleidoscopeSectionedChatPrompt().length() <= KALEIDOSCOPE_CHAT_PROMPT_BUDGET);
   }
 }

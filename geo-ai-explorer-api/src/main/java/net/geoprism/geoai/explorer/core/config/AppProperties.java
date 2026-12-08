@@ -62,7 +62,18 @@ public class AppProperties
 
   public String getBedrockModel()
   {
-    return env.getProperty("bedrock.model", "us.openai.gpt-6.1-sol");
+    return env.getProperty("bedrock.model", "openai.gpt-oss-120b-1:0");
+  }
+
+  /**
+   * How the chat agent's answer is requested and parsed: json, sectioned, or
+   * auto (the default), which picks the format from the model.
+   *
+   * @see net.geoprism.geoai.explorer.core.service.format.ResponseFormatResolver
+   */
+  public String getResponseFormat()
+  {
+    return env.getProperty("bedrock.responseFormat", "auto");
   }
 
   public Region getNeptuneRegion()

@@ -85,11 +85,11 @@ public class SpnMapItPromptService extends MapItPromptService
         Agent:
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-        PREFIX obj: <https://spn.geoprism.net#>
+        PREFIX obj: <%1$s>
         PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 
         SELECT DISTINCT ?uri ?type ?code ?label ?wkt ?population
-        FROM <https://spn.geoprism.net/spn>
+        FROM <%2$s>
         WHERE {
           ?projectArea rdf:type obj:ProjectArea .
           ?projectArea obj:GeoObject-code "1" .
@@ -118,14 +118,14 @@ public class SpnMapItPromptService extends MapItPromptService
         {"messages":[{"type":"USER","content":"what is the total population at flood risk for the no mitigation flood scenario?"}],"limit":100,"offset":0}
 
         Agent:
-        PREFIX obj: <https://spn.geoprism.net#>
+        PREFIX obj: <%1$s>
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
         PREFIX geo: <http://www.opengis.net/ont/geosparql#>
         PREFIX sf: <http://www.opengis.net/ont/sf#>
 
         SELECT DISTINCT ?uri ?type ?code ?label ?wkt
-        FROM <https://spn.geoprism.net/spn>
+        FROM <%2$s>
         WHERE {
           ?scenario rdf:type obj:FloodScenario .
           ?scenario obj:GeoObject-code "1" .
@@ -154,14 +154,14 @@ public class SpnMapItPromptService extends MapItPromptService
         {"messages":[{"type":"USER","content":"What flood scenarios are available?"}],"limit":100,"offset":0}
 
         Agent:
-        PREFIX obj: <https://spn.geoprism.net#>
+        PREFIX obj: <%1$s>
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
         PREFIX geo: <http://www.opengis.net/ont/geosparql#>
         PREFIX sf: <http://www.opengis.net/ont/sf#>
 
         SELECT DISTINCT ?uri ?type ?code ?label ?wkt
-        FROM <https://spn.geoprism.net/spn>
+        FROM <%2$s>
         WHERE {
           ?uri rdf:type obj:FloodScenario .
           ?uri rdf:type ?type .

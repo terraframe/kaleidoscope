@@ -8,6 +8,9 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import net.geoprism.geoai.explorer.core.config.AppProperties;
+import net.geoprism.geoai.explorer.core.service.format.ResponseFormat;
+import net.geoprism.geoai.explorer.core.service.format.ResponseFormatResolver;
+import net.geoprism.geoai.explorer.core.service.format.StructuredJsonResponseFormat;
 
 /**
  * Responsible for building a data-agnostic Bedrock chat agent prompt from
@@ -28,19 +31,24 @@ import net.geoprism.geoai.explorer.core.config.AppProperties;
 public class ChatPromptService
 {
   @Autowired
-  protected AppProperties properties;
+  protected AppProperties          properties;
+
+  @Autowired(required = false)
+  protected ResponseFormatResolver responseFormats;
 
   /**
    * Builds the complete system prompt.
    *
    * <ul>
    * <li>{@code %1$s}: object prefix, without a trailing {@code #}</li>
-   * <li>{@code %2$s}: complete SPARQL named graph IRI</li>
+   * <li>{@code %2$s}: complete SPARQL named graph IRI, or a placeholder when
+   * the response format substitutes it (see
+   * {@link ResponseFormat#promptGraph(String)})</li>
    * </ul>
    */
   public String getPrompt()
   {
-    return build().formatted(properties.getLpgPrefix(), properties.getSparqlGraph());
+    return build().formatted(properties.getLpgPrefix(), responseFormat().promptGraph(properties.getSparqlGraph()));
   }
 
   /**
@@ -89,27 +97,39 @@ public class ChatPromptService
         2. If the user identifies an object by name, use the SPARQL name resolution tool to resolve or disambiguate it.
         3. Query the configured graph to service the request. Do not fetch geometries (see the 'Geometries' section).
         4. If you are setting mapIt to true, write the mapStatement (see the 'Map Statement' section).
-        5. Write the response as the JSON object described below.
+        """ + outputInstructions();
+  }
 
-        ALWAYS link your location references:
-        You will be given a concrete list of types. The instance data for these types are called Geo-Objects or locations. If your response mentions or otherwise references a specific location (this includes listing the object's code or label, even in a table), you must always wrap that mention in a markdown-formatted link where the link target is the full URI of the location (no prefixes). Do not link to objects which are not locations.
+  /**
+   * The parts of the instructions which depend on the response format: the last
+   * step of the generation script, the location link rules, the structure of
+   * the final response, and the rules for the final response.
+   */
+  protected String outputInstructions()
+  {
+    ResponseFormat format = responseFormat();
 
-        Your final response is a JSON object with these fields:
-        - text: The answer shown to the user, formatted as markdown. All of the rules for your final response below apply to this field.
-        - mapIt: true only when the text describes the result set returned by a single invocation of the query tool and that result set contains locations that can be drawn on a map (for example, "200 land parcels are at risk under the No Mitigation scenario"). Set it to false when the text is about a single object, even if you found that object with a SPARQL query.
-        - ambiguous: true only when the name resolution tool returned more than one possible match and you are asking the user to choose between them. Otherwise false.
-        - mapStatement: The SPARQL statement that lets the user visually audit your answer on a map, as described in the 'Map Statement' section. Required whenever 'mapIt' is true. Omit it otherwise.
-        - reasoning: Optional. Brief notes on how you produced the answer, such as the calculations you performed. Never put any part of the answer itself here.
-
+    String rules = """
         Rules for your final response:
         - Be as concise as possible.
-        - You may format the text field with markdown.
+        - You may format {answer} with markdown.
         - Do not include overly detailed explanations or apologies.
         - Do not answer questions which extend beyond assisting a decision maker to better understand, explore, visualize, communicate, or report on their data.
         - Your final response shall always begin with at least a minimal explanation. Never respond with only a list of locations.
         - ALWAYS double check your final response to make sure that all locations mentioned have proper markdown links. Remember this includes a label, code, or any other reference.
-        - Never put a SPARQL query in the text field.
-            """;
+        - Never put a SPARQL query in {answer}.
+            """.replace("{answer}", format.answerName());
+
+    return format.generationStep() + "\n\n" + format.linkInstructions() + "\n\n" + format.outputContract() + "\n\n" + rules;
+  }
+
+  /**
+   * The response format of the configured model. Falls back to the JSON format
+   * when no resolver is available (for example in unit tests).
+   */
+  protected ResponseFormat responseFormat()
+  {
+    return responseFormats != null ? responseFormats.get() : new StructuredJsonResponseFormat();
   }
 
   /**
