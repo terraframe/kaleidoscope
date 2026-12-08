@@ -664,7 +664,11 @@ public class Scorer
       return "";
     }
 
-    return text.toLowerCase(Locale.ROOT).replaceAll("[*_`]", "").replaceAll("\\s+", " ").trim();
+    // Models write no-break, narrow no-break and thin spaces ("SINGLE\u202FFAMILY")
+    // and non-breaking hyphens ("land\u2011use"); \s and - don't match them.
+    String plain = text.replaceAll("[\\u00A0\\u2007\\u2009\\u202F]", " ").replaceAll("[\\u2010\\u2011]", "-");
+
+    return plain.toLowerCase(Locale.ROOT).replaceAll("[*_`]", "").replaceAll("\\s+", " ").trim();
   }
 
   static String describe(ErrorRecord error)

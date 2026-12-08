@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -289,7 +290,7 @@ public class ToolServiceTest extends MockDataTest
   @Test
   public void testExecute_QueryTool()
   {
-    String statement = "SELECT ?s ?label WHERE { ?s <http://www.w3.org/2000/01/rdf-schema#label> ?label } LIMIT 2";
+    String statement = "SELECT ?s ?label FROM <https://localhost/graph> WHERE { ?s <http://www.w3.org/2000/01/rdf-schema#label> ?label } LIMIT 2";
 
     List<Map<String, Object>> results = List.of( //
         Map.of("s", "https://localhost/graph#Structure-1", "label", "Structure 1"), //
@@ -323,8 +324,8 @@ public class ToolServiceTest extends MockDataTest
   @Test
   public void testExecute_QueryToolCorrectsPrefixes()
   {
-    String statement = "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-schema#> SELECT ?s WHERE { ?s rdf:type ?t }";
-    String corrected = "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> SELECT ?s WHERE { ?s rdf:type ?t }";
+    String statement = "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-schema#> SELECT ?s FROM <https://localhost/graph> WHERE { ?s rdf:type ?t }";
+    String corrected = "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> SELECT ?s FROM <https://localhost/graph> WHERE { ?s rdf:type ?t }";
 
     when(queryService.select(corrected)).thenReturn(List.of());
 
@@ -336,6 +337,18 @@ public class ToolServiceTest extends MockDataTest
     // The corrected statement is the one that runs and the one recorded.
     assertEquals(corrected, response.getStatement());
     verify(queryService).select(corrected);
+  }
+
+  @Test
+  public void testExecute_QueryToolRejectsQueryWithoutFrom()
+  {
+    ObjectNode args = JsonMapper.shared().createObjectNode();
+    args.put(ToolService.SPARQL_PARAM, "SELECT ?s WHERE { ?s ?p ?o }");
+
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.execute(ToolService.QUERY_TOOL, args));
+
+    assertEquals(SparqlDataset.MISSING_FROM, e.getMessage());
+    verifyNoInteractions(queryService);
   }
 
   @Test

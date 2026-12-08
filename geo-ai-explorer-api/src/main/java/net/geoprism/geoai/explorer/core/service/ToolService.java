@@ -259,6 +259,8 @@ public class ToolService
     {
       String statement = prefixes.correct(argsNode.get(SPARQL_PARAM).asString(""));
 
+      SparqlDataset.require(statement);
+
       // TODO: Handle size limit
       List<Map<String, Object>> results = this.queryService.select(statement);
 

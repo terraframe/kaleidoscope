@@ -108,6 +108,19 @@ public class ScorerTest
   }
 
   @Test
+  public void textMatchesIgnoreUnicodeSpacesAndHyphens()
+  {
+    NumbersExpectation landUse = new NumbersExpectation("land-use-counts", List.of(), List.of("landUse"), null, 1, null, null);
+
+    TurnRecord narrowSpace = answered("The most common land\u2011use is **SINGLE\u202FFAMILY**.");
+
+    scorer.score(expect(landUse), narrowSpace);
+
+    assertTrue(narrowSpace.isPassed(), () -> failures(narrowSpace));
+    assertEquals("single-family home", Scorer.normalize("Single\u2011family\u00A0home"));
+  }
+
+  @Test
   public void leakedToolCallFails()
   {
     TurnRecord turn = answered("{\"sparql\":\"PREFIX obj: <https://spn.geoprism.net#>\\nSELECT ?s WHERE { ?s ?p ?o }\"}");
