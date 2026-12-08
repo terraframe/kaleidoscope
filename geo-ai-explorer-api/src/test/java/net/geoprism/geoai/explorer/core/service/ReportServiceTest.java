@@ -196,6 +196,20 @@ public class ReportServiceTest extends MockDataTest
   }
 
   @Test
+  public void testGenerate_RetriesFailedSection() throws Exception
+  {
+    when(bedrock.report(anyString(), any(SectionData.class))) //
+        .thenThrow(new TimeoutException("Bedrock timed out")) //
+        .thenReturn("## " + NED);
+
+    byte[] pdf = service.generate(selection(Map.of(NED, List.of(1L)), Map.of()));
+
+    assertArrayEquals(PDF, pdf);
+    verify(bedrock, times(2)).report(anyString(), any(SectionData.class));
+    verify(pdfService).fromMarkdown(template.getName(), "## " + NED);
+  }
+
+  @Test
   public void testGenerate_BedrockFailure() throws Exception
   {
     TimeoutException cause = new TimeoutException("Bedrock timed out");

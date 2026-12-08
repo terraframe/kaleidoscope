@@ -178,9 +178,9 @@ public class ToolService
     Document sparqlSchema = Document.mapBuilder() //
         .putString("type", "object") //
         .putDocument("properties", Document.mapBuilder() //
-            .putDocument(TEMPLATE_PARAM, Document.mapBuilder() //
+            .putDocument(FACT_PARAM, Document.mapBuilder() //
                 .putString("type", "integer") //
-                .putString("description", "ID of the discovery") //
+                .putString("description", "ID of the fact") //
                 .build()) //
             .build()) //
         .putList("required", List.of(Document.fromString(FACT_PARAM))) //

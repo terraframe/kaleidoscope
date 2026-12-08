@@ -1,5 +1,6 @@
 package net.geoprism.geoai.explorer.core.service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedList;
 import java.util.List;
@@ -9,6 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -29,6 +32,8 @@ import net.geoprism.geoai.explorer.core.service.prompt.ChatPromptService;
 import net.geoprism.geoai.explorer.core.service.prompt.ReportPromptService;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.bedrockagentcore.BedrockAgentCoreAsyncClient;
+import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockApiFormat;
+import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockModelConfig;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlock;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlockDelta;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessContentBlockDeltaEvent;
@@ -194,16 +199,11 @@ public class BedrockService
         UUID.randomUUID().toString(), //
         reportPromptService.getReportGenerationPrompt(), //
         inputText, //
-        null, // No custom model needed
+        reportModel(), //
         toolService.getReportTools(), //
         LocationHandles.NONE).text();
 
-    /*
-     * Retaining the workaround from the old implementation.-
-     */
-    response = response.replace("<REDACTED>", "sparql");
-
-    return stripCodeFence(response);
+    return stripBeforeHeading(stripCodeFence(response), selection.getName());
   }
 
   public Message assistant(String sessionId, String inputText) throws InterruptedException, ExecutionException, TimeoutException
@@ -211,10 +211,10 @@ public class BedrockService
     String response = invokeHarness( //
         properties.getChatAgentHarnessArn(), //
         properties.getChatAgentHarnessEndpoint(), //
-        UUID.randomUUID().toString(), //
+        reportSessionId(sessionId), //
         reportPromptService.getReportAssistantPrompt(), //
         inputText, //
-        null, // No custom model needed
+        reportModel(), //
         toolService.getReportTools(), //
         LocationHandles.NONE).text();
 
@@ -223,6 +223,37 @@ public class BedrockService
     message.setSessionId(sessionId);
 
     return message;
+  }
+
+  /**
+   * The configured model for the report agents, rather than whatever model the
+   * harness is configured with in AWS. Their answers are plain markdown, so no
+   * response format applies.
+   */
+  private HarnessModelConfiguration reportModel()
+  {
+    return HarnessModelConfiguration.builder() //
+        .bedrockModelConfig(HarnessBedrockModelConfig.builder() //
+            .modelId(properties.getBedrockModel()) //
+            .apiFormat(HarnessBedrockApiFormat.CONVERSE_STREAM) //
+            .temperature(0f) //
+            .build()) //
+        .build();
+  }
+
+  /**
+   * The harness session of the report assistant for a chat session. It is
+   * stable, so the assistant keeps the conversation across turns, and distinct
+   * from the chat agent's session, so the two conversations do not mix.
+   */
+  static String reportSessionId(String sessionId)
+  {
+    if (sessionId == null || sessionId.isBlank())
+    {
+      return "report-" + UUID.randomUUID();
+    }
+
+    return "report-" + UUID.nameUUIDFromBytes(sessionId.getBytes(StandardCharsets.UTF_8));
   }
 
   private ToolExecution executeToolCall(ToolCall call, LocationHandles handles)
@@ -427,6 +458,37 @@ public class BedrockService
     {
       throw new GenericRestException("The AgentCore harness session ID must contain between " + "33 and 100 characters and may contain only letters, " + "numbers, hyphens and underscores.");
     }
+  }
+
+  /**
+   * A section starts with its name as a heading. gpt-oss sometimes writes its
+   * reasoning first and runs the heading onto the end of it ("Let's craft.#
+   * National Economic Development..."), so drop everything before the last
+   * heading with the section's name, wherever it starts.
+   */
+  static String stripBeforeHeading(String section, String name)
+  {
+    if (section == null || name == null || name.isBlank())
+    {
+      return section;
+    }
+
+    Matcher matcher = Pattern.compile("#{1,6}[ \\t]*\\**[ \\t]*" + Pattern.quote(name.trim()), Pattern.CASE_INSENSITIVE).matcher(section);
+    int start = -1;
+
+    while (matcher.find())
+    {
+      start = matcher.start();
+    }
+
+    if (start > 0)
+    {
+      log.warn("Dropping text before the '{}' report section heading: {}", name, section.substring(0, start));
+
+      return section.substring(start);
+    }
+
+    return section;
   }
 
   private String stripCodeFence(String response)

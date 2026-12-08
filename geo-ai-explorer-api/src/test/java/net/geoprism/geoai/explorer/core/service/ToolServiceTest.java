@@ -436,4 +436,23 @@ public class ToolServiceTest extends MockDataTest
     verify(snippetService).fetchListByProject(5L);
     verifyNoInteractions(queryService, search, projectService);
   }
+
+  @Test
+  public void testRequiredArgumentsAreDeclared()
+  {
+    // A required argument missing from the properties is never sent by the model
+    List<HarnessTool> tools = new java.util.ArrayList<>(service.getPromptTools());
+    tools.addAll(service.getReportTools());
+
+    for (HarnessTool tool : tools)
+    {
+      Map<String, Document> schema = tool.config().inlineFunction().inputSchema().asMap();
+      Map<String, Document> properties = schema.containsKey("properties") ? schema.get("properties").asMap() : Map.of();
+
+      for (Document required : schema.get("required").asList())
+      {
+        assertTrue(properties.containsKey(required.asString()), tool.name() + " requires '" + required.asString() + "' but does not declare it");
+      }
+    }
+  }
 }

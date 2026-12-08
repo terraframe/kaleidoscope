@@ -1,5 +1,6 @@
 package net.geoprism.geoai.explorer.core.service;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import net.geoprism.geoai.explorer.core.config.TestConfiguration;
 import net.geoprism.geoai.explorer.core.entity.Fact;
 import net.geoprism.geoai.explorer.core.entity.Project;
 import net.geoprism.geoai.explorer.core.mock.MockDataTest;
+import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.SectionData;
 
 @ExtendWith(SpringExtension.class)
@@ -131,5 +133,21 @@ public class ReportGenerationIntegrationTest extends MockDataTest
     String report = service.report(sessionId, selection);
 
     System.out.println(report);
+  }
+
+  @Test
+  public void testAssistantRemembersConversation() throws InterruptedException, ExecutionException, TimeoutException
+  {
+    String sessionId = UUID.randomUUID().toString();
+
+    Message first = service.assistant(sessionId, "I am writing a report for the Upper Guadalupe River project. Please remember the codeword PELICAN for later. Reply with a short acknowledgement.");
+
+    System.out.println(first.getContent());
+
+    Message second = service.assistant(sessionId, "What was the codeword I asked you to remember? Reply with the codeword only.");
+
+    System.out.println(second.getContent());
+
+    assertTrue(second.getContent().toUpperCase().contains("PELICAN"), "The assistant forgot the earlier turn: " + second.getContent());
   }
 }

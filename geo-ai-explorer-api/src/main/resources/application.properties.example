@@ -2,17 +2,13 @@
 bedrock.chat.agent.harnessArn=
 bedrock.chat.agent.harnessEndpoint=DEFAULT
 
-# Model used by the chat agent (default openai.gpt-oss-120b-1:0, gpt-oss on Converse). Another option: us.openai.gpt-6.1-sol
+# Model used by the chat and report agents (default openai.gpt-oss-120b-1:0, gpt-oss on Converse). Another option: us.openai.gpt-6.1-sol
 #bedrock.model=openai.gpt-oss-120b-1:0
 
 # How the chat agent's answer is requested and parsed: auto (default), json or sectioned.
 # auto uses 'sectioned' for gpt-oss models (plain-text sections, short location handles,
 # no structured output) and 'json' (Converse structured output) for every other model.
 #bedrock.responseFormat=auto
-
-# Bedrock 'map it' agent harness
-bedrock.sparql.agent.harnessArn=
-bedrock.sparql.agent.harnessEndpoint=DEFAULT
 
 # URL of the JENA instance and dataset
 sparql.url=http://example.com/jena:3030/inundation/
