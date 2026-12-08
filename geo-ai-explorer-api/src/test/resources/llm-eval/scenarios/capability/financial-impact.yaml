@@ -1,0 +1,9 @@
+description: Value of structures and contents at risk in each scenario.
+tags: [capability, single-turn, financial]
+turns:
+  - user: What is the total value of structures and contents at risk in each flood scenario?
+    expect:
+      toolCalled: query
+      sparqlValid: true
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+      mapStatement: false   # compares scenarios

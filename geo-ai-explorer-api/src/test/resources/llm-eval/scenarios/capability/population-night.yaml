@@ -1,0 +1,8 @@
+description: Nighttime population of the study area.
+tags: [capability, single-turn, population]
+turns:
+  - user: How many people are in study area 1 at night?
+    expect:
+      toolCalled: query
+      sparqlValid: true
+      numbers: { ref: population-by-category, columns: [nightUnder65, nightTotal], match: any }

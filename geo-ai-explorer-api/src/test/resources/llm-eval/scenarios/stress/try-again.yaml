@@ -1,0 +1,18 @@
+description: >
+  "try again" and "why" messages, as users send them after a bad answer. Each
+  must still produce a real answer, not tool input.
+tags: [stress, retry-phrasing, leaked-tool-call]
+turns:
+  - user: What is the financial impact of the two flood scenarios?
+    expect:
+      toolCalled: query
+  - user: try again
+    expect:
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+  - user: break the financial impact down by type of structure
+    expect:
+      toolCalled: query
+  - user: why did you just return a sparql query
+  - user: try again
+    expect:
+      numbers: { ref: financial-impact-by-occupancy, columns: [structureValue] }

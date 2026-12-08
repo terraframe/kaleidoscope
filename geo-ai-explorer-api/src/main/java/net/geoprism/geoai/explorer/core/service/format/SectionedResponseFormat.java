@@ -166,6 +166,28 @@ public class SectionedResponseFormat implements ResponseFormat
    * (everything before the first header is the answer) and a response with no
    * headers at all (all of it is the answer, and the flags are false).
    */
+  /**
+   * Where the last ANSWER header starts, or -1 when there is none. Text before
+   * it is leaked reasoning, which {@link #parse} drops.
+   */
+  public static int answerStart(String text)
+  {
+    if (text == null)
+    {
+      return -1;
+    }
+
+    Matcher answerHeader = ANSWER_ANYWHERE.matcher(text);
+    int start = -1;
+
+    while (answerHeader.find())
+    {
+      start = answerHeader.start();
+    }
+
+    return start;
+  }
+
   static PromptResponse parseSections(String text)
   {
     /*
@@ -173,13 +195,7 @@ public class SectionedResponseFormat implements ResponseFormat
      * same line as the header: "Now produce final response.### ANSWER". Drop
      * everything before the last ANSWER header, wherever it starts.
      */
-    Matcher answerHeader = ANSWER_ANYWHERE.matcher(text);
-    int answerStart = -1;
-
-    while (answerHeader.find())
-    {
-      answerStart = answerHeader.start();
-    }
+    int answerStart = answerStart(text);
 
     if (answerStart > 0)
     {

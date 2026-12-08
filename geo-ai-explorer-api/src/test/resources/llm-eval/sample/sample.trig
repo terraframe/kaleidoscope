@@ -1,0 +1,81 @@
+# A small, made-up dataset in the shape of the SPN graph. Unit tests use it
+# to exercise the in-memory graph, name resolution and reference queries
+# without the real export. Numbers here are invented.
+
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+PREFIX geo:  <http://www.opengis.net/ont/geosparql#>
+PREFIX obj:  <https://spn.geoprism.net#>
+
+GRAPH <https://spn.geoprism.net/spn> {
+
+  obj:ProjectArea-1 a obj:ProjectArea ;
+      rdfs:label "Upper Guadalupe River" ;
+      obj:GeoObject-code "1" .
+
+  obj:FloodScenario-1 a obj:FloodScenario ;
+      rdfs:label "No Mitigation Scenario" ;
+      obj:GeoObject-code "1" ;
+      obj:HasFloodRisk obj:LandParcel-1 , obj:LandParcel-2 .
+
+  obj:FloodScenario-2 a obj:FloodScenario ;
+      rdfs:label "Combo Plan Scenario" ;
+      obj:GeoObject-code "2" ;
+      obj:HasFloodRisk obj:LandParcel-1 .
+
+  obj:LandParcel-1 a obj:LandParcel ;
+      rdfs:label "Parcel 100" ;
+      obj:GeoObject-code "P100" ;
+      obj:LandParcel-landUse "Single Family" ;
+      obj:LandParcel-lotAcres 0.25 .
+
+  obj:LandParcel-2 a obj:LandParcel ;
+      rdfs:label "Parcel 200" ;
+      obj:GeoObject-code "P200" ;
+      obj:LandParcel-landUse "Single Family" ;
+      obj:LandParcel-lotAcres 1.5 .
+
+  obj:Structure-A a obj:Structure ;
+      rdfs:label "Structure A" ;
+      obj:GeoObject-code "S-A" ;
+      obj:LocatedIn obj:ProjectArea-1 , obj:LandParcel-1 ;
+      obj:Structure-structureType "RES" ;
+      obj:Structure-valStruct 100000.50 ;
+      obj:Structure-valContents 50000.25 ;
+      obj:Structure-pop2pmu65 10 ;
+      obj:Structure-pop2pmo65 2 ;
+      obj:Structure-pop2amu65 12 ;
+      obj:Structure-pop2amo65 3 ;
+      geo:hasGeometry obj:Structure-A-geom .
+
+  obj:Structure-A-geom geo:asWKT "POINT(-121.9 37.3)"^^geo:wktLiteral .
+
+  obj:Structure-B a obj:Structure ;
+      rdfs:label "Structure B" ;
+      obj:GeoObject-code "S-B" ;
+      obj:LocatedIn obj:ProjectArea-1 , obj:LandParcel-2 ;
+      obj:Structure-structureType "RES" ;
+      obj:Structure-valStruct 200000 ;
+      obj:Structure-valContents 100000 ;
+      obj:Structure-pop2pmu65 20 ;
+      obj:Structure-pop2pmo65 4 ;
+      obj:Structure-pop2amu65 25 ;
+      obj:Structure-pop2amo65 5 .
+
+  obj:Structure-C a obj:Structure ;
+      rdfs:label "Structure C" ;
+      obj:GeoObject-code "S-C" ;
+      obj:LocatedIn obj:ProjectArea-1 , obj:LandParcel-2 ;
+      obj:Structure-structureType "COM" ;
+      obj:Structure-valStruct 300000 ;
+      obj:Structure-valContents 450000 ;
+      obj:Structure-pop2pmu65 30 ;
+      obj:Structure-pop2pmo65 1 ;
+      obj:Structure-pop2amu65 0 ;
+      obj:Structure-pop2amo65 0 .
+
+  obj:Creek-1 a obj:Creek ;
+      rdfs:label "Guadalupe Creek" ;
+      obj:GeoObject-code "C-1" .
+}

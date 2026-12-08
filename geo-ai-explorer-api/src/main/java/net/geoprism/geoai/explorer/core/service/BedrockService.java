@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -109,7 +110,22 @@ public class BedrockService
     volatile String              finalMessage     = "";
 
     volatile int                 reasoningChars;
+
+    volatile Integer             inputTokens;
+
+    volatile Integer             outputTokens;
+
+    volatile Integer             cacheReadTokens;
+
+    volatile Integer             cacheWriteTokens;
   }
+
+  /**
+   * Observers of harness activity. Production registers none; the LLM
+   * evaluation suite registers a recorder.
+   */
+  @Autowired(required = false)
+  private List<HarnessTraceListener> traceListeners = List.of();
 
   @Autowired
   private AppProperties       properties;
@@ -134,6 +150,24 @@ public class BedrockService
    *          inputText.
    */
   public Message prompt(String sessionId, List<HistoryMessage> history, String inputText) throws InterruptedException, ExecutionException, TimeoutException
+  {
+    try
+    {
+      Message message = doPrompt(sessionId, history, inputText);
+
+      trace(listener -> listener.onPromptSuccess(message));
+
+      return message;
+    }
+    catch (InterruptedException | ExecutionException | TimeoutException | RuntimeException e)
+    {
+      trace(listener -> listener.onPromptFailure(e));
+
+      throw e;
+    }
+  }
+
+  private Message doPrompt(String sessionId, List<HistoryMessage> history, String inputText) throws InterruptedException, ExecutionException, TimeoutException
   {
     /*
      * AgentCore Memory is disabled in the deployed environment, so a harness
@@ -289,6 +323,26 @@ public class BedrockService
 
   private ToolExecution executeToolCall(ToolCall call, LocationHandles handles)
   {
+    long start = System.currentTimeMillis();
+
+    ToolExecution execution = doExecuteToolCall(call, handles);
+
+    long millis = System.currentTimeMillis() - start;
+
+    trace(listener -> listener.onToolExecuted(new HarnessTraceListener.ToolExecutionTrace( //
+        call.toolUseId(), //
+        call.name(), //
+        call.input().toString(), //
+        execution.status() == HarnessToolUseStatus.SUCCESS, //
+        execution.response().getStatement(), //
+        execution.modelText(), //
+        millis)));
+
+    return execution;
+  }
+
+  private ToolExecution doExecuteToolCall(ToolCall call, LocationHandles handles)
+  {
     try
     {
       /*
@@ -314,6 +368,26 @@ public class BedrockService
   }
 
   private HarnessResult invokeHarness(String harnessArn, String endpoint, String sessionId, String systemPrompt, List<HarnessMessage> messages, HarnessModelConfiguration model, List<HarnessTool> tools, LocationHandles handles) throws InterruptedException, ExecutionException, TimeoutException
+  {
+    trace(listener -> listener.onInvocationStart(sessionId, messages.size()));
+
+    try
+    {
+      HarnessResult result = doInvokeHarness(harnessArn, endpoint, sessionId, systemPrompt, messages, model, tools, handles);
+
+      trace(listener -> listener.onInvocationEnd(result.text(), null));
+
+      return result;
+    }
+    catch (InterruptedException | ExecutionException | TimeoutException | RuntimeException e)
+    {
+      trace(listener -> listener.onInvocationEnd(null, e));
+
+      throw e;
+    }
+  }
+
+  private HarnessResult doInvokeHarness(String harnessArn, String endpoint, String sessionId, String systemPrompt, List<HarnessMessage> messages, HarnessModelConfiguration model, List<HarnessTool> tools, LocationHandles handles) throws InterruptedException, ExecutionException, TimeoutException
   {
     validateHarnessConfiguration(harnessArn);
     validateSessionId(sessionId);
@@ -351,7 +425,11 @@ public class BedrockService
           requestBuilder.qualifier(endpoint);
         }
 
+        long roundStart = System.currentTimeMillis();
+
         HarnessTurn turn = streamHarness(client, requestBuilder.build());
+
+        traceRound(round, turn, System.currentTimeMillis() - roundStart);
 
         stopReasons.add(turn.stopReason);
 
@@ -441,6 +519,11 @@ public class BedrockService
       else if (event instanceof HarnessMetadataEvent metadataEvent && metadataEvent.usage() != null)
       {
         log.debug("Harness model call usage: inputTokens={} outputTokens={}", metadataEvent.usage().inputTokens(), metadataEvent.usage().outputTokens());
+
+        turn.inputTokens = sum(turn.inputTokens, metadataEvent.usage().inputTokens());
+        turn.outputTokens = sum(turn.outputTokens, metadataEvent.usage().outputTokens());
+        turn.cacheReadTokens = sum(turn.cacheReadTokens, metadataEvent.usage().cacheReadInputTokens());
+        turn.cacheWriteTokens = sum(turn.cacheWriteTokens, metadataEvent.usage().cacheWriteInputTokens());
       }
       else if (event instanceof HarnessMessageStopEvent stopEvent)
       {
@@ -457,6 +540,51 @@ public class BedrockService
     client.invokeHarness(request, handler).get(MAX_TIMEOUT_MINUTES, TimeUnit.MINUTES);
 
     return turn;
+  }
+
+  private static Integer sum(Integer total, Integer value)
+  {
+    if (value == null)
+    {
+      return total;
+    }
+
+    return total == null ? value : total + value;
+  }
+
+  private void traceRound(int round, HarnessTurn turn, long millis)
+  {
+    if (traceListeners.isEmpty())
+    {
+      return;
+    }
+
+    List<HarnessTraceListener.ToolCallTrace> calls = turn.pendingToolCalls.stream() //
+        .map(call -> new HarnessTraceListener.ToolCallTrace(call.toolUseId(), call.name(), call.input().toString())) //
+        .toList();
+
+    HarnessTraceListener.RoundTrace trace = new HarnessTraceListener.RoundTrace(round, turn.stopReason, turn.text.toString(), turn.reasoningChars, calls, turn.inputTokens, turn.outputTokens, turn.cacheReadTokens, turn.cacheWriteTokens, millis);
+
+    trace(listener -> listener.onRound(trace));
+  }
+
+  /**
+   * Notifies every trace listener. A failing listener is logged and ignored so
+   * it can never affect a chat request.
+   */
+  private void trace(Consumer<HarnessTraceListener> notification)
+  {
+    for (HarnessTraceListener listener : traceListeners)
+    {
+      try
+      {
+        notification.accept(listener);
+      }
+      catch (RuntimeException e)
+      {
+        log.warn("Harness trace listener {} failed", listener.getClass().getName(), e);
+      }
+    }
   }
 
   private static String abbreviate(String text, int max)

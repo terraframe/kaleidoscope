@@ -1,0 +1,18 @@
+# Number of structures at flood risk in each scenario.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT ?scenarioCode ?scenarioLabel (COUNT(DISTINCT ?structure) AS ?structureCount)
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  ?scenario rdf:type obj:FloodScenario ;
+            obj:GeoObject-code ?scenarioCode ;
+            rdfs:label ?scenarioLabel ;
+            obj:HasFloodRisk ?parcel .
+  ?parcel rdf:type obj:LandParcel .
+  ?structure obj:LocatedIn ?parcel ;
+             rdf:type obj:Structure .
+}
+GROUP BY ?scenarioCode ?scenarioLabel
+ORDER BY ?scenarioCode

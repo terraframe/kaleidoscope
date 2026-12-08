@@ -1,0 +1,13 @@
+description: A follow-up question that only makes sense with the previous turn as context.
+tags: [capability, follow-up]
+turns:
+  - user: How many structures are at risk in the no mitigation scenario?
+    expect:
+      toolCalled: query
+      numbers: { ref: structures-at-risk-by-scenario, columns: [structureCount], where: { scenarioCode: "1" } }
+      mapStatement: true
+  - user: And in the combo plan scenario?
+    expect:
+      toolCalled: query
+      numbers: { ref: structures-at-risk-by-scenario, columns: [structureCount], where: { scenarioCode: "2" } }
+      mapStatement: true

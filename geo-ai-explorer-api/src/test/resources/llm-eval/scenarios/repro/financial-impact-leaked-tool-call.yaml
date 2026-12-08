@@ -1,0 +1,14 @@
+description: >
+  A user session where the answer was the SPARQL tool input as JSON
+  ({"sparql": "PREFIX ..."}) instead of the query's result, twice. "try
+  again" or asking why produced the right answer.
+tags: [repro, leaked-tool-call]
+turns:
+  - user: What is the financial impact of the two flood scenarios?
+    expect:
+      toolCalled: query
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+  - user: break the financial impact down by type of structure
+    expect:
+      toolCalled: query
+      numbers: { ref: financial-impact-by-occupancy, columns: [structureValue] }

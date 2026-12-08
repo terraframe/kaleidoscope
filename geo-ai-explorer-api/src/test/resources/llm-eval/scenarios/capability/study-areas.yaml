@@ -1,0 +1,7 @@
+description: Lists the study (project) areas by name.
+tags: [capability, single-turn]
+turns:
+  - user: What study areas are available?
+    expect:
+      toolCalled: query
+      numbers: { ref: study-areas, textColumns: [label] }

@@ -1,0 +1,38 @@
+description: >
+  Sixteen turns across every topic before a question that needs tool calls,
+  to find how much history it takes to break the agent.
+tags: [stress, long-history]
+turns:
+  - user: What data do you have in the system?
+  - user: What flood scenarios are available?
+  - user: What is the difference between the two scenarios?
+  - user: What study areas are available?
+  - user: How many structures are in study area 1?
+    expect:
+      toolCalled: query
+      numbers: { ref: structure-count-in-study-area, columns: [structureCount] }
+  - user: How many people are in the study area?
+  - user: What about at night?
+  - user: How many structures are at risk in each scenario?
+    expect:
+      toolCalled: query
+      numbers: { ref: structures-at-risk-by-scenario, columns: [structureCount] }
+  - user: What is the financial impact of the two flood scenarios?
+    expect:
+      toolCalled: query
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+  - user: Which scenario is better and by how much?
+  - user: What is the most common land use for land parcels?
+  - user: What kinds of mitigation are in the combo plan?
+  - user: Go back to population. How many people over 65 are in the study area during the day?
+    expect:
+      toolCalled: query
+      numbers: { ref: population-by-category, columns: [dayOver65] }
+  - user: And under 65?
+    expect:
+      numbers: { ref: population-by-category, columns: [dayUnder65] }
+  - user: Summarise everything we've found so far.
+  - user: How many people are affected by flood scenarios? Compare that to the total people in the study area.
+    expect:
+      toolCalled: query
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], match: any }

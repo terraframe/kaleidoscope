@@ -1,0 +1,6 @@
+description: Lists the two flood scenarios.
+tags: [capability, single-turn]
+turns:
+  - user: What flood scenarios are available?
+    expect:
+      mentions: ["no mitigation", "combo plan"]

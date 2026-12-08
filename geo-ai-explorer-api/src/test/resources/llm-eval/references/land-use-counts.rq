@@ -1,0 +1,13 @@
+# Land parcels by land use, most common first.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT ?landUse (COUNT(DISTINCT ?parcel) AS ?parcelCount)
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  ?parcel rdf:type obj:LandParcel ;
+          obj:LandParcel-landUse ?landUse .
+}
+GROUP BY ?landUse
+ORDER BY DESC(?parcelCount) ?landUse

@@ -3,3 +3,7 @@
 **/.DS_Store
 /node_modules/
 /.angular/
+
+# Full SPN export for the LLM evaluation suite; the committed test data is spn-sample.nq.gz
+/geo-ai-explorer-api/src/test/resources/llm-eval/data/spn.nq.gz
+/geo-ai-explorer-api/src/test/resources/llm-eval/data/spn.manifest.json

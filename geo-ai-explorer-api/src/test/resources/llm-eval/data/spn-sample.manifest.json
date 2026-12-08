@@ -1,0 +1,8 @@
+{
+  "graph": "https://spn.geoprism.net/spn",
+  "source": "http://localhost:3030/spn",
+  "exportedAt": "2026-12-08T20:52:04Z",
+  "sample": { "landParcelPercent": 10, "geometry": "first coordinate as a point" },
+  "tripleCount": 129117,
+  "sha256": "0993d18d633e2b2e951dd19a0cbc9429f252553521ab5e5c8ce123e86a70478b"
+}

@@ -1,0 +1,32 @@
+# People in structures at flood risk in each scenario, day and night.
+# A scenario's flood risk is on land parcels (obj:HasFloodRisk); a structure
+# is at risk when it is located in one of them.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT ?scenarioCode ?scenarioLabel
+       (SUM(?pmu + ?pmo) AS ?dayAtRisk) (SUM(?amu + ?amo) AS ?nightAtRisk)
+       (SUM(?pmu) AS ?dayUnder65AtRisk) (SUM(?pmo) AS ?dayOver65AtRisk)
+       (SUM(?amu) AS ?nightUnder65AtRisk) (SUM(?amo) AS ?nightOver65AtRisk)
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  SELECT DISTINCT ?scenarioCode ?scenarioLabel ?structure
+         (COALESCE(?pmu0, 0) AS ?pmu) (COALESCE(?pmo0, 0) AS ?pmo)
+         (COALESCE(?amu0, 0) AS ?amu) (COALESCE(?amo0, 0) AS ?amo)
+  WHERE {
+    ?scenario rdf:type obj:FloodScenario ;
+              obj:GeoObject-code ?scenarioCode ;
+              rdfs:label ?scenarioLabel ;
+              obj:HasFloodRisk ?parcel .
+    ?parcel rdf:type obj:LandParcel .
+    ?structure obj:LocatedIn ?parcel ;
+               rdf:type obj:Structure .
+    OPTIONAL { ?structure obj:Structure-pop2pmu65 ?pmu0 }
+    OPTIONAL { ?structure obj:Structure-pop2pmo65 ?pmo0 }
+    OPTIONAL { ?structure obj:Structure-pop2amu65 ?amu0 }
+    OPTIONAL { ?structure obj:Structure-pop2amo65 ?amo0 }
+  }
+}
+GROUP BY ?scenarioCode ?scenarioLabel
+ORDER BY ?scenarioCode

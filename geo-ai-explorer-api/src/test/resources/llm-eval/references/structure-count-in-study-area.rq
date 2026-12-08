@@ -1,0 +1,13 @@
+# Number of structures in the study area (project area code "1").
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT (COUNT(DISTINCT ?structure) AS ?structureCount)
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  ?area rdf:type obj:ProjectArea ;
+        obj:GeoObject-code "1" .
+  ?structure rdf:type obj:Structure ;
+             obj:LocatedIn ?area .
+}

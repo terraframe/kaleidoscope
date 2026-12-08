@@ -1,0 +1,25 @@
+# Population of the study area (project area code "1"), by the four
+# population attributes, plus day and night totals.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT (SUM(?pmu) AS ?dayUnder65) (SUM(?pmo) AS ?dayOver65)
+       (SUM(?amu) AS ?nightUnder65) (SUM(?amo) AS ?nightOver65)
+       (SUM(?pmu + ?pmo) AS ?dayTotal) (SUM(?amu + ?amo) AS ?nightTotal)
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  SELECT DISTINCT ?structure
+         (COALESCE(?pmu0, 0) AS ?pmu) (COALESCE(?pmo0, 0) AS ?pmo)
+         (COALESCE(?amu0, 0) AS ?amu) (COALESCE(?amo0, 0) AS ?amo)
+  WHERE {
+    ?area rdf:type obj:ProjectArea ;
+          obj:GeoObject-code "1" .
+    ?structure rdf:type obj:Structure ;
+               obj:LocatedIn ?area .
+    OPTIONAL { ?structure obj:Structure-pop2pmu65 ?pmu0 }
+    OPTIONAL { ?structure obj:Structure-pop2pmo65 ?pmo0 }
+    OPTIONAL { ?structure obj:Structure-pop2amu65 ?amu0 }
+    OPTIONAL { ?structure obj:Structure-pop2amo65 ?amo0 }
+  }
+}

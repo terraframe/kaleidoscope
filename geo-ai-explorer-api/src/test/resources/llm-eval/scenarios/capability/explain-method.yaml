@@ -1,0 +1,10 @@
+description: Explains how an earlier number was calculated.
+tags: [capability, follow-up]
+turns:
+  - user: How many people live in study area 1 during the day?
+    expect:
+      toolCalled: query
+  - user: How did you calculate that?
+    expect:
+      toolNotCalled: name_resolution
+      judge: Explains that the figure is a sum of a per-structure daytime population attribute over the structures in the study area.

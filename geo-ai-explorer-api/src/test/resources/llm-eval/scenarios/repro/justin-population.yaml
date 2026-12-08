@@ -1,0 +1,30 @@
+description: >
+  A user session about population that ended in "AgentCore harness completed
+  without returning a final assistant message" at turn 8, after seven turns
+  of history. Resending turn 8 worked.
+tags: [repro, empty-final-message, long-history]
+turns:
+  - user: What data do you have in the system?
+  - user: What flood scenarios are available?
+    expect:
+      mentions: ["no mitigation", "combo plan"]
+  - user: What study areas are available?
+    expect:
+      numbers: { ref: study-areas, textColumns: [label] }
+  - user: How many people are in the study area?
+    expect:
+      toolCalled: query
+      numbers: { ref: population-by-category, columns: [dayUnder65, dayTotal], match: any }
+  - user: How did you determine those numbers?
+  - user: Are there population numbers other than day time numbers?
+    expect:
+      mentions: ["night"]
+  - user: How many people are in the study area broken down by those four categories.
+    expect:
+      toolCalled: query
+      numbers: { ref: population-by-category, columns: [dayUnder65, dayOver65, nightUnder65, nightOver65] }
+  - user: How many people are affected by flood scenarios? Compare that to the total people in the study area.
+    expect:
+      toolCalled: query
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], match: any }
+      judge: Gives the number of people at risk for each flood scenario and compares it with the total population of the study area.

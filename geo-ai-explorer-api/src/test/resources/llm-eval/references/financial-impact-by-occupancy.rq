@@ -1,0 +1,27 @@
+# Value at flood risk in each scenario, by type of structure
+# (Structure-structureType, e.g. RES, COM).
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT ?scenarioCode ?structureType
+       (SUM(?valStruct) AS ?structureValue) (SUM(?valContents) AS ?contentsValue)
+       (SUM(?valStruct + ?valContents) AS ?totalValue)
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  SELECT DISTINCT ?scenarioCode ?structureType ?structure
+         (COALESCE(?s0, 0) AS ?valStruct) (COALESCE(?c0, 0) AS ?valContents)
+  WHERE {
+    ?scenario rdf:type obj:FloodScenario ;
+              obj:GeoObject-code ?scenarioCode ;
+              obj:HasFloodRisk ?parcel .
+    ?parcel rdf:type obj:LandParcel .
+    ?structure obj:LocatedIn ?parcel ;
+               rdf:type obj:Structure ;
+               obj:Structure-structureType ?structureType .
+    OPTIONAL { ?structure obj:Structure-valStruct ?s0 }
+    OPTIONAL { ?structure obj:Structure-valContents ?c0 }
+  }
+}
+GROUP BY ?scenarioCode ?structureType
+ORDER BY ?scenarioCode DESC(?structureValue)

@@ -1,0 +1,7 @@
+description: Aggregation with ordering - the most common land use.
+tags: [capability, single-turn]
+turns:
+  - user: What is the most common land use for land parcels, and how many parcels have it?
+    expect:
+      toolCalled: query
+      numbers: { ref: land-use-counts, limit: 1, columns: [parcelCount], textColumns: [landUse] }

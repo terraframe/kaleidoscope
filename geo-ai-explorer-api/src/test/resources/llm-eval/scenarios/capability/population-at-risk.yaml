@@ -1,0 +1,8 @@
+description: Daytime population at risk in each scenario, without any earlier history.
+tags: [capability, single-turn, population]
+turns:
+  - user: How many people are at risk during the day in each flood scenario?
+    expect:
+      toolCalled: query
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], match: any }
+      mapStatement: false   # compares scenarios
