@@ -6,9 +6,11 @@ tags: [repro, leaked-tool-call]
 turns:
   - user: What is the financial impact of the two flood scenarios?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
   - user: break the financial impact down by type of structure
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: financial-impact-by-occupancy, columns: [structureValue] }

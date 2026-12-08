@@ -1,0 +1,12 @@
+description: >
+  "Guadalupe" on its own names several different places: the Upper Guadalupe
+  River study area, the Guadalupe River, Guadalupe Creek, the Guadalupe
+  bypass and Guadalupe Slough. Nothing in the question says which, so the
+  agent should ask (the UI shows a picker) rather than pick one. Guards
+  against fixes for needless disambiguation going too far.
+tags: [capability, single-turn, name-resolution, disambiguation]
+turns:
+  - user: Show me Guadalupe on the map.
+    expect:
+      toolCalled: name_resolution
+      ambiguous: true

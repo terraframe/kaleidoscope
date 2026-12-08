@@ -34,7 +34,7 @@ public class SpnMetadataService
         obj:ComboPlanPropGravel, Contains mitigation data for gravel
         obj:ComboPlanPropRiprap, Contains mitigation data for riprap
         obj:ProjectReach, List of channel reaches in the project
-        obj:ProjectArea, List of different project areas
+        obj:ProjectArea, List of different project areas. Users may refer to these as "study areas". "Study area N" means the ProjectArea whose GeoObject-code is "N" (for example, "study area 1" is the ProjectArea with code "1"): query it by its code directly, without the name resolution tool.
         obj:Structure, List of structures
             """;
   }

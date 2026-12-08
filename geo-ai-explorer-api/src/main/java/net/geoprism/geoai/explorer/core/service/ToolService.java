@@ -45,6 +45,8 @@ public class ToolService
 
   public static final String    NAME_PARAM          = "name";
 
+  public static final String    TYPE_PARAM          = "type";
+
   public static final String    PROJECT_PARAM       = "project";
 
   public static final String    FACT_PARAM          = "fact";
@@ -78,6 +80,10 @@ public class ToolService
                 .putString("type", "string") //
                 .putString("description", "The location name to look up.") //
                 .build()) //
+            .putDocument(TYPE_PARAM, Document.mapBuilder() //
+                .putString("type", "string") //
+                .putString("description", "Optional. Only return objects of this type, given as its local name from the schema, for example ProjectArea or Creek. Use it when the user said what kind of object they mean.") //
+                .build()) //
             .build()) //
         .putList("required", List.of(Document.fromString(NAME_PARAM))) //
         .build();
@@ -86,7 +92,7 @@ public class ToolService
         .type(HarnessToolType.INLINE_FUNCTION) //
         .name(RESOLUTION_TOOL) //
         .config(config -> config.inlineFunction(function -> function //
-            .description("Look up a location by name and return its code and geographic object type.") //
+            .description("Look up a location by name and return its code and geographic object type. Results whose label equals the name (ignoring case) have exactMatch true and come first.") //
             .inputSchema(nameResolutionSchema))) //
         .build();
     return tool;
@@ -265,8 +271,9 @@ public class ToolService
     else if (RESOLUTION_TOOL.equals(toolName))
     {
       String name = argsNode.get(NAME_PARAM).asString("");
+      String type = argsNode.hasNonNull(TYPE_PARAM) ? argsNode.get(TYPE_PARAM).asString("") : null;
 
-      List<NameResolutionResult> results = this.search.nameResolution(name);
+      List<NameResolutionResult> results = this.search.nameResolution(name, StringUtils.isBlank(type) ? null : type.trim());
 
       return ToolResponse.builder() //
           .name(toolName) //

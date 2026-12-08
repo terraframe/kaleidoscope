@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -78,7 +79,7 @@ public class ToolServiceTest extends MockDataTest
   {
     HarnessInlineFunctionConfig function = getInlineFunction(service.getNameResolutionToolDefinition());
 
-    assertEquals("Look up a location by name and return its code and geographic object type.", function.description());
+    assertEquals("Look up a location by name and return its code and geographic object type. Results whose label equals the name (ignoring case) have exactMatch true and come first.", function.description());
   }
 
   @Test
@@ -93,11 +94,12 @@ public class ToolServiceTest extends MockDataTest
 
     assertEquals("object", root.get("type").asString());
 
-    // A single "name" string property
+    // A "name" string property, and an optional "type"
     Map<String, Document> properties = root.get("properties").asMap();
 
-    assertEquals(1, properties.size());
+    assertEquals(2, properties.size());
     assertTrue(properties.containsKey(ToolService.NAME_PARAM));
+    assertEquals("string", properties.get(ToolService.TYPE_PARAM).asMap().get("type").asString());
 
     Map<String, Document> name = properties.get(ToolService.NAME_PARAM).asMap();
 
@@ -341,7 +343,7 @@ public class ToolServiceTest extends MockDataTest
   {
     String name = "849W84F9+M6C-4-5-3-4";
 
-    when(search.nameResolution(anyString())).thenReturn(List.of( //
+    when(search.nameResolution(anyString(), isNull())).thenReturn(List.of( //
         NameResolutionResult.builder() //
             .uri("https://localhost/graph#Structure-2012X") //
             .type("Structure") //
@@ -371,8 +373,22 @@ public class ToolServiceTest extends MockDataTest
     assertEquals("2012X", result.get("code").asString());
     assertEquals(name, result.get("label").asString());
 
-    verify(search).nameResolution(name);
+    verify(search).nameResolution(name, null);
     verifyNoInteractions(queryService, projectService, snippetService);
+  }
+
+  @Test
+  public void testExecute_ResolutionToolPassesType()
+  {
+    when(search.nameResolution("Upper Guadalupe River", "ProjectArea")).thenReturn(List.of());
+
+    ObjectNode args = JsonMapper.shared().createObjectNode();
+    args.put(ToolService.NAME_PARAM, "Upper Guadalupe River");
+    args.put(ToolService.TYPE_PARAM, " ProjectArea ");
+
+    service.execute(ToolService.RESOLUTION_TOOL, args);
+
+    verify(search).nameResolution("Upper Guadalupe River", "ProjectArea");
   }
 
   @Test

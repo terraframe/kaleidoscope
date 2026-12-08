@@ -18,4 +18,10 @@ public class NameResolutionResult
   private String code;
 
   private String label;
+
+  /**
+   * True when the label equals the name that was looked up, ignoring case and
+   * spacing.
+   */
+  private boolean exactMatch;
 }

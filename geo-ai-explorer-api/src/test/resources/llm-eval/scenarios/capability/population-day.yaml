@@ -5,6 +5,7 @@ tags: [capability, single-turn, population]
 turns:
   - user: How many people are in study area 1?
     expect:
+      ambiguous: false
       toolCalled: query
       sparqlValid: true
       numbers: { ref: population-by-category, columns: [dayUnder65, dayTotal], match: any }

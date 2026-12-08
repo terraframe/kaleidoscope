@@ -3,6 +3,7 @@ tags: [capability, single-turn, name-resolution]
 turns:
   - user: How many structures are in the Upper Guadalupe River study area?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: structure-count-in-study-area, columns: [structureCount] }
       mapStatement: true

@@ -71,10 +71,14 @@ public record Scenario(String id, String description, List<String> tags, Double 
    * @param mapStatement
    *          true: the answer must come with a valid map statement (it can be
    *          shown on the map); false: it must not (e.g. a comparison)
+   * @param ambiguous
+   *          true: the answer must ask the user to choose between several
+   *          matching objects (the response's ambiguous flag, which drives
+   *          the UI's picker); false: it must not
    */
-  public record Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds, Boolean mapStatement)
+  public record Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds, Boolean mapStatement, Boolean ambiguous)
   {
-    public static final Expectation NONE = new Expectation(null, null, null, null, null, null, null, null);
+    public static final Expectation NONE = new Expectation(null, null, null, null, null, null, null, null, null);
 
     public Expectation
     {
@@ -85,7 +89,12 @@ public record Scenario(String id, String description, List<String> tags, Double 
 
     public Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds)
     {
-      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, null);
+      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, null, null);
+    }
+
+    public Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds, Boolean mapStatement)
+    {
+      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, mapStatement, null);
     }
   }
 

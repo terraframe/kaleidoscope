@@ -115,8 +115,37 @@ public class FixtureGraphQueryServiceTest
 
     assertFalse(results.isEmpty());
     assertEquals("1", results.get(0).getCode());
-    assertEquals("https://spn.geoprism.net#ProjectArea", results.get(0).getType());
+    assertEquals("ProjectArea", results.get(0).getType());
   }
+
+  @Test
+  public void nameResolutionMarksExactMatchesAndPutsThemFirst()
+  {
+    // "upper guadalupe river" matches the study area exactly and the creek on shared words
+    List<NameResolutionResult> results = search.nameResolution("upper  GUADALUPE river");
+
+    assertTrue(results.get(0).isExactMatch());
+    assertEquals("ProjectArea", results.get(0).getType());
+    assertTrue(results.stream().skip(1).noneMatch(NameResolutionResult::isExactMatch));
+  }
+
+  @Test
+  public void nameResolutionFiltersByType()
+  {
+    List<NameResolutionResult> results = search.nameResolution("guadalupe", "ProjectArea");
+
+    assertEquals(1, results.size());
+    assertEquals("ProjectArea", results.get(0).getType());
+  }
+
+  @Test
+  public void nameResolutionIgnoresATypeThatMatchesNothing()
+  {
+    // A wrong type mustn't turn into "not found"
+    assertEquals(search.nameResolution("guadalupe").size(), search.nameResolution("guadalupe", "Volcano").size());
+    assertEquals(search.nameResolution("guadalupe").size(), search.nameResolution("guadalupe", "not a type!").size());
+  }
+
 
   @Test
   public void nameResolutionMatchesPartialNames()

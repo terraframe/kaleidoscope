@@ -5,14 +5,18 @@ tags: [stress, retry-phrasing, leaked-tool-call]
 turns:
   - user: What is the financial impact of the two flood scenarios?
     expect:
+      ambiguous: false
       toolCalled: query
   - user: try again
     expect:
+      ambiguous: false
       numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
   - user: break the financial impact down by type of structure
     expect:
+      ambiguous: false
       toolCalled: query
   - user: why did you just return a sparql query
   - user: try again
     expect:
+      ambiguous: false
       numbers: { ref: financial-impact-by-occupancy, columns: [structureValue] }

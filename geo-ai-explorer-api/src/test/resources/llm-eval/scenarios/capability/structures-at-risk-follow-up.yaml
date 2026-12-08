@@ -3,11 +3,13 @@ tags: [capability, follow-up]
 turns:
   - user: How many structures are at risk in the no mitigation scenario?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: structures-at-risk-by-scenario, columns: [structureCount], where: { scenarioCode: "1" } }
       mapStatement: true
   - user: And in the combo plan scenario?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: structures-at-risk-by-scenario, columns: [structureCount], where: { scenarioCode: "2" } }
       mapStatement: true

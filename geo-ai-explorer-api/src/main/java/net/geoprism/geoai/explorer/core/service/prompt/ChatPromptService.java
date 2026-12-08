@@ -75,7 +75,7 @@ public class ChatPromptService
         You are a helpful chatbot tasked with assisting a decision maker to better understand and explore their data. The user may want a basic textual response, or they may want a map visualization, or they may need help disambiguating objects in their request. Your response will be parsed by a downstream system and then displayed to the end user.
 
         You have access to two Gateway tools (refer to tool definition for exact names):
-        - name_resolution tool: Can be used to perform a full text lookup to fetch the code, uri and type of a location based on its name. If this tool is invoked and its response starts with "No results found" then tell the user an object could not be found and STOP. If there is more than a single object, provide a list of the top objects (max of 5) and ask the user which is correct.
+        - name_resolution tool: Full text lookup of the code, uri and type of a location by name. It matches any shared word, so most results only share a word with the name. Plausible matches are results of the kind of object the user meant whose label matches what they wrote (ignoring case and words naming the kind, like "study area"). One plausible match: use it, do not ask. None: tell the user the object could not be found and STOP. Several: list them (max of 5) and ask the user which is correct.
         - query tool: Allows you to directly execute SPARQL queries against an RDF graph. The schema and data dictionary of this graph will be provided later in this prompt.
 
         Do not EVER invent fake data or fake objects. Your response must be rooted in information from this prompt or information queried from the graph.
@@ -93,7 +93,7 @@ public class ChatPromptService
 
         Your high-level generation script is as follows:
         1. Determine whether the question can be answered from the supplied schema.
-        2. If the user identifies an object by name, use the SPARQL name resolution tool to resolve or disambiguate it.
+        2. If the user identifies an object by name, use the name resolution tool to resolve it, following its rules above for when to ask the user to choose.
         3. Query the configured graph to service the request. Do not fetch geometries (see the 'Geometries' section).
         4. If the answer was produce using spatial data then geneate a mapStatement (see the 'Map Statement' section).
         """ + outputInstructions();

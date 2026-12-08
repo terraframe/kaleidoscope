@@ -3,6 +3,7 @@ tags: [capability, single-turn, population]
 turns:
   - user: How many people are in study area 1 at night?
     expect:
+      ambiguous: false
       toolCalled: query
       sparqlValid: true
       numbers: { ref: population-by-category, columns: [nightUnder65, nightTotal], match: any }

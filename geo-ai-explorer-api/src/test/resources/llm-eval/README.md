@@ -176,6 +176,7 @@ turns:
       judge: Says which scenario puts fewer structures at risk.
       maxSeconds: 60                     # overrides EvalSettings.MAX_TURN_SECONDS
       mapStatement: false                # true: must be mappable; false: must not be (e.g. a comparison)
+      ambiguous: false                   # true: must ask which object the user meant; false: must answer
 ```
 
 ### Pinned turns
@@ -225,6 +226,7 @@ A run passes when every turn passes.
 | `numbers:<ref>` | An expected value is missing from the answer | |
 | `sparql-valid` | The turn's last query doesn't parse, failed, or returned no rows | A problem with an earlier query the model recovered from |
 | `map-statement` | `mapStatement: true` and the answer has no valid map statement, or `false` and it has one | |
+| `ambiguous` | `ambiguous: true` and the answer doesn't ask the user to choose (the response's ambiguous flag), or `false` and it does | |
 | `judge` | The judge model says the rubric isn't met (only blocks if `EvalSettings.JUDGE_BLOCKING`) | |
 
 A number in the answer matches an expected value when it is within the

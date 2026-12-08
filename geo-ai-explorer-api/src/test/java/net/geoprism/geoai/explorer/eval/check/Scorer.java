@@ -467,6 +467,23 @@ public class Scorer
       }
     }
 
+    // ambiguous: the response's flag, which the UI uses to show a picker
+    if (expect.ambiguous() != null && turn.getError() == null)
+    {
+      boolean asked = Boolean.TRUE.equals(turn.getAmbiguous());
+
+      if (asked == expect.ambiguous())
+      {
+        checks.add(CheckResult.of("ambiguous", DATA, PASS, null));
+      }
+      else
+      {
+        String detail = expect.ambiguous() ? "Expected the answer to ask which object the user meant; it answered instead: " : "Expected an answer; it asked the user to choose instead (location: " + turn.getLocation() + "): ";
+
+        checks.add(CheckResult.of("ambiguous", DATA, FAIL, detail + abbreviate(turn.getContent(), 200)));
+      }
+    }
+
     return checks;
   }
 

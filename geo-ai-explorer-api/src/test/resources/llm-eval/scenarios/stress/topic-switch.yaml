@@ -3,17 +3,21 @@ tags: [stress, topic-switch]
 turns:
   - user: How many people are in the Upper Guadalupe River study area broken down by day and night?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: population-by-category, columns: [dayTotal, nightTotal, dayUnder65, nightUnder65], match: any }
   - user: Forget that. What is the most common land use?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: land-use-counts, limit: 1, textColumns: [landUse], columns: [] }
   - user: What's the total value of structures at risk in the combo plan scenario?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: financial-impact-by-scenario, columns: [structureValue], where: { scenarioCode: "2" } }
   - user: How many people does that put at risk?
     expect:
+      ambiguous: false
       toolCalled: query
       numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], where: { scenarioCode: "2" }, match: any }

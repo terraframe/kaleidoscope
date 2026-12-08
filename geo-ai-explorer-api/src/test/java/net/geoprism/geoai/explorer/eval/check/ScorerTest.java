@@ -242,6 +242,34 @@ public class ScorerTest
   }
 
   @Test
+  public void ambiguousExpectationChecksTheFlag()
+  {
+    Expectation shouldAsk = new Expectation(null, null, null, null, null, null, null, null, true);
+    Expectation shouldAnswer = new Expectation(null, null, null, null, null, null, null, null, false);
+
+    TurnRecord asked = answered("Several places match Guadalupe. Which one did you mean?");
+    asked.setAmbiguous(true);
+    asked.setLocation("Guadalupe");
+
+    TurnRecord answeredAnyway = answered("There are 2,341 structures.");
+    answeredAnyway.setAmbiguous(false);
+
+    TurnRecord askedNeedlessly = answered("Which flood scenario do you mean?");
+    askedNeedlessly.setAmbiguous(true);
+    askedNeedlessly.setLocation("Combo plan scenario");
+
+    scorer.score(shouldAsk, asked);
+    scorer.score(shouldAsk, answeredAnyway);
+    scorer.score(shouldAnswer, askedNeedlessly);
+
+    assertTrue(asked.isPassed(), () -> failures(asked));
+    assertFalse(answeredAnyway.isPassed());
+    assertEquals("ambiguous", Scorer.failureType(answeredAnyway));
+    assertFalse(askedNeedlessly.isPassed());
+    assertTrue(check(askedNeedlessly, "ambiguous").getDetail().contains("Combo plan scenario"));
+  }
+
+  @Test
   public void emptyColumnsChecksOnlyText()
   {
     NumbersExpectation landUse = new NumbersExpectation("land-use-counts", List.of(), List.of("landUse"), null, 1, null, null);
