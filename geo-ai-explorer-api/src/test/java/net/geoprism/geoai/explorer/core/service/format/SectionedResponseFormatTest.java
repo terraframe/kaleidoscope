@@ -50,11 +50,11 @@ public class SectionedResponseFormatTest
 
         These can be displayed on a map.
 
-        ### MAP_IT
-        true
-
         ### AMBIGUOUS
         false
+
+        ### LOCATION
+        none
 
         ### MAP_STATEMENT
         SELECT ?uri ?type ?code ?label ?wkt WHERE {
@@ -69,8 +69,8 @@ public class SectionedResponseFormatTest
         }
         """);
 
-    assertTrue(response.getMapIt());
     assertFalse(response.getAmbiguous());
+    assertNull(response.getLocation());
     assertTrue(response.getText().startsWith("The following structures are located in **Study Area 1**:"));
     assertTrue(response.getText().contains("[House 0](https://localhost:4200/lpg#Structure-0)"));
     assertTrue(response.getText().endsWith("These can be displayed on a map."));
@@ -85,10 +85,10 @@ public class SectionedResponseFormatTest
     PromptResponse response = parse("""
         ### ANSWER
         There are three structures in [Study Area 1](loc:1).
-        ### MAP_IT
-        true
         ### AMBIGUOUS
         false
+        ### LOCATION
+        none
         ### MAP_STATEMENT
         ```sparql
         PREFIX obj: <https://localhost:4200/lpg#>
@@ -126,17 +126,16 @@ public class SectionedResponseFormatTest
         POINT (-122.03 37.22)
         ```
 
-        ### MAP_IT
-        false
-
         ### AMBIGUOUS
         false
+
+        ### LOCATION
+        none
 
         ### MAP_STATEMENT
         none""");
 
     assertEquals("The WKT geometry of **[Structure 2012X](" + SA1 + ")** is:\n\n```\nPOINT (-122.03 37.22)\n```", response.getText());
-    assertFalse(response.getMapIt());
     assertNull(response.getMapStatement());
   }
 
@@ -147,18 +146,18 @@ public class SectionedResponseFormatTest
         ### ANSWER
         There are **1,234** structures located in **[Study Area 1](loc:1)**.
 
-        ### MAP_IT
-        false
-
         ### AMBIGUOUS
         false
+
+        ### LOCATION
+        none
 
         ### MAP_STATEMENT
         none""");
 
     assertEquals("There are **1,234** structures located in **[Study Area 1](" + SA1 + ")**.", response.getText());
-    assertFalse(response.getMapIt());
     assertFalse(response.getAmbiguous());
+    assertNull(response.getLocation());
     assertNull(response.getMapStatement());
   }
 
@@ -171,10 +170,10 @@ public class SectionedResponseFormatTest
 
         - [loc:2] House 0
         - [loc:3] House 1
-        ### MAP_IT
-        false
         ### AMBIGUOUS
         false
+        ### LOCATION
+        none
         ### MAP_STATEMENT
         none
         """);
@@ -189,16 +188,16 @@ public class SectionedResponseFormatTest
     PromptResponse response = parse("""
         Here are the structures located in **Study Area 1**: [House 0](loc:2).
 
-        ### MAP_IT
-        **true**
         ### AMBIGUOUS
         false
+        ### LOCATION
+        none
         ### MAP_STATEMENT
         SELECT ?uri ?wkt WHERE { GRAPH <GRAPH> { ?uri ?p loc:1 OPTIONAL { ?uri obj:wkt ?wkt } } }
         """);
 
     assertEquals("Here are the structures located in **Study Area 1**: [House 0](https://localhost:4200/lpg#Structure-0).", response.getText());
-    assertTrue(response.getMapIt());
+    assertNotNull(response.getMapStatement());
   }
 
   @Test
@@ -207,8 +206,8 @@ public class SectionedResponseFormatTest
     PromptResponse response = parse("The Riverside study area contains three residential structures: House 0, House 1, and House 2.");
 
     assertEquals("The Riverside study area contains three residential structures: House 0, House 1, and House 2.", response.getText());
-    assertFalse(response.getMapIt());
     assertFalse(response.getAmbiguous());
+    assertNull(response.getLocation());
     assertNull(response.getMapStatement());
   }
 
@@ -218,27 +217,26 @@ public class SectionedResponseFormatTest
     PromptResponse response = parse("""
         ## Answer:
         Which **Riverside** do you mean? [Riverside A](loc:1) or [Riverside B](loc:2)?
-        ## **mapIt**
-        false
         ## Ambiguous
         True.
+        ## **Location**
+        Riverside
         ## mapStatement
         none
         """);
 
     assertTrue(response.getText().startsWith("Which **Riverside** do you mean?"));
-    assertFalse(response.getMapIt());
     assertTrue(response.getAmbiguous());
+    assertEquals("Riverside", response.getLocation());
     assertNull(response.getMapStatement());
   }
 
   @Test
   public void testParseJsonFallback()
   {
-    PromptResponse response = parse("{\"text\":\"There are [3 structures](loc:1).\",\"mapIt\":false,\"ambiguous\":false}");
+    PromptResponse response = parse("{\"text\":\"There are [3 structures](loc:1).\",\"ambiguous\":false}");
 
     assertEquals("There are [3 structures](" + SA1 + ").", response.getText());
-    assertFalse(response.getMapIt());
   }
 
   @Test

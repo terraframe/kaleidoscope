@@ -10,10 +10,18 @@ public class SpnMetadataService
   {
     return """
         =
-        Types
+        Concept types
         =
         A CSV list of (type, description) pairs. This is the full list of rdf:type within the database.
-
+        
+        obj:ConstructedAsset, List of different constructed asset types. A lookup which provides additional classification information about Structures.  For instance, if a Structure is a Building versus a Dam
+        obj:OccupanyType, List of different occupancy types. A lookup which provides additional occupany information about Structures.  The rdfs:label can include data about the number of rooms and if a structure does or does not have a basement.
+            
+        =
+        Spatial Types
+        =
+        A CSV list of (type, description) pairs. This is the full list of rdf:type within the database.
+        
         obj:Creek, Contains creek data
         obj:LandParcel, Contains land parcel data
         obj:FloodScenario, Contains flood scenario data with different mitigation plans.
@@ -41,6 +49,8 @@ public class SpnMetadataService
         The following is the full list of edges between the types in the system. If an edge is not explicitly listed here between two types, you must assume the data does not exist and the path cannot be used to resolve a query.
 
         The relationship format is described as (SourceType)->[EdgeType]->(TargetType) and is directional from left to right. If a relationship is bi-directional it will be listed twice, one in each direction.
+        
+        (obj:ConstructedAsset)->[obj:Narrower]->(obj:ConstructedAsset), Models a more specific type of constructed asset type
 
         (obj:FloodScenario)->[obj:HasFloodRisk]->(obj:Road)
         (obj:FloodScenario)->[obj:HasFloodRisk]->(obj:LandParcel)
@@ -85,16 +95,26 @@ public class SpnMetadataService
   {
     return """
         =
-        Attributes
+        Attributes specific to concept types
+        =
+
+        rdfs:label - A string literal, defines the label of the GeoObject
+        rdf:type - a uri reference to the object's concept type
+        obj:GeoObject-code - A string literal, defines the code of the GeoObject. Code is the uniqueness constraint for this dataset.
+        obj:GeoObject-dataSource - A uri reference to the object's origin DataSource. May be used in combination with DataSource and SourceAuthority joins to show provenance information.
+
+        =
+        Attributes specific to Spatial types
         =
 
         There are many ‘data’ attributes which exist on these types for which various information can be fetched. These data attributes, for example, may define a display label, a code, or even a ‘population’ which might be required to service a particular user query.
 
         rdfs:label - A string literal, defines the label of the GeoObject
+        rdf:type - a uri reference to object's spatial type        
         obj:GeoObject-code - A string literal, defines the code of the GeoObject. Code is the uniqueness constraint for this dataset.
         obj:GeoObject-uid - A generated, unique UUID for the object. Should not be shown to the end user as it does not contain much significance. Use code instead.
         obj:GeoObject-dataSource - A uri reference to the object's origin DataSource. May be used in combination with DataSource and SourceAuthority joins to show provenance information.
-
+        obj:GeoObject-classification, A uri reference to the GeoObjects more specific type.  Currently Structures are the only objects with a classification
 
         The following types contain domain specific attribution, where the type is listed first and an iri for the predicate which links to the literal is listed second, and then a description of the attribute is listed third.
 
@@ -110,8 +130,11 @@ public class SpnMetadataService
         obj:Structure, obj:Structure-pop2amo65, Number. Population at night for the structure of people over the age of 65
         obj:Structure, obj:Structure-pop2pmu65, Number. Population during the day for the structure of people under the age of 65
         obj:Structure, obj:Structure-pop2pmo65, Number. Population during the day for the structure of people over the age of 65
-
+        
         The population at night and during the day are mutually exclusive and cannot be aggregated together.  Unless the user specifically asks for the population at night assume they are asking questions about the population during the day.
+        
+        Finally, Structure has occupany type information
+        obj:Structure, obj:Structure-occupancyType, A uri reference to the Structures occupany type.        
             """;
   }
 }

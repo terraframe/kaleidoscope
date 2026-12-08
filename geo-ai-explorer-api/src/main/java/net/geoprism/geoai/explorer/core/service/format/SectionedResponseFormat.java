@@ -37,17 +37,17 @@ public class SectionedResponseFormat implements ResponseFormat
 
   private static final String ANSWER        = "ANSWER";
 
-  private static final String MAP_IT        = "MAP_IT";
+  private static final String LOCATION      = "LOCATION";
 
   private static final String AMBIGUOUS     = "AMBIGUOUS";
 
   private static final String MAP_STATEMENT = "MAP_STATEMENT";
 
   /**
-   * A section header line, such as "### MAP_IT". Tolerates other header levels,
-   * bold markers, a trailing colon, and the camel case field names.
+   * A section header line, such as "### AMBIGUOUS". Tolerates other header
+   * levels, bold markers, a trailing colon, and the camel case field names.
    */
-  private static final Pattern HEADER       = Pattern.compile("(?im)^[ \\t]*#{1,6}[ \\t]*\\**[ \\t]*(ANSWER|MAP_?IT|AMBIGUOUS|MAP_?STATEMENT)[ \\t]*\\**[ \\t]*:?[ \\t]*$");
+  private static final Pattern HEADER       = Pattern.compile("(?im)^[ \\t]*#{1,6}[ \\t]*\\**[ \\t]*(ANSWER|AMBIGUOUS|LOCATION|MAP_?STATEMENT)[ \\t]*\\**[ \\t]*:?[ \\t]*$");
 
   /**
    * An ANSWER header anywhere, not only at the start of a line.
@@ -85,7 +85,9 @@ public class SectionedResponseFormat implements ResponseFormat
         Tool results identify objects by a short handle, such as loc:12, instead of a full URI. Never write a full URI for an object. Wherever you need an object's URI, write its handle exactly as the tools returned it, both in your response and in the SPARQL you write (for example: ?structure obj:LocatedIn loc:12 .). The configured named graph is written as <GRAPH>: always write it exactly like that. The application substitutes the real IRIs.
 
         ALWAYS link your location references:
-        You will be given a concrete list of types. The instance data for these types are called Geo-Objects or locations. If your response mentions or otherwise references a specific location (this includes listing the object's code or label, even in a table), you must always wrap that mention in a markdown-formatted link whose target is the location's handle, for example [Structure 2012X](loc:12). Do not link to objects which are not locations.""";
+        You will be given a concrete list of types.  There are two types data in the system: 
+        - Concept data - Classification information about different types of concepts.  For instance, types of structures or types of water bodies.
+        - Spatial data - The instance data for these types are called Geo-Objects or locations. If your response mentions or otherwise references a specific location (this includes listing the object's code or label, even in a table), you must always wrap that mention in a markdown-formatted link whose target is the location's handle, for example [Structure 2012X](loc:12). Do not link to objects which are not locations.""";
   }
 
   @Override
@@ -96,16 +98,16 @@ public class SectionedResponseFormat implements ResponseFormat
 
         ### ANSWER
         The answer shown to the user, formatted as markdown. All of the rules for your final response below apply to this section. Do not use ### headers inside the answer.
-        ### MAP_IT
-        true or false
         ### AMBIGUOUS
         true or false
+        ### LOCATION
+        The name of the ambiguous location, or the word none.
         ### MAP_STATEMENT
         The mapStatement, or the word none.
 
-        - MAP_IT is the mapIt value: true only when the answer describes the result set returned by a single invocation of the query tool and that result set contains locations that can be drawn on a map (for example, "200 land parcels are at risk under the No Mitigation scenario"). A total, count, sum, or average computed by a single query over a set of locations describes that result set, so set it to true (for example, "The total population in the project area with code 1 is 5,432"). Set it to false when the answer is about a single object, even if you found that object with a SPARQL query. When the user asks to see the results on a map, set it to true.
         - AMBIGUOUS: true only when the name resolution tool returned more than one possible match and you are asking the user to choose between them. Otherwise false.
-        - MAP_STATEMENT: the mapStatement described in the 'Map Statement' section. Required whenever mapIt is true. Write none otherwise.
+        - LOCATION: the name of the ambiguous location. Required when AMBIGUOUS is true. Write none otherwise.
+        - MAP_STATEMENT: the mapStatement described in the 'Map Statement' section. Required when your answer was produced using location information and the result is not ambiguous. Write none otherwise.
         - Write nothing before ### ANSWER and nothing after the MAP_STATEMENT section.""";
   }
 
@@ -220,8 +222,8 @@ public class SectionedResponseFormat implements ResponseFormat
 
     PromptResponse response = new PromptResponse();
     response.setText(answer);
-    response.setMapIt(parseBoolean(sections.get(MAP_IT)));
     response.setAmbiguous(parseBoolean(sections.get(AMBIGUOUS)));
+    response.setLocation(parseOptional(sections.get(LOCATION)));
     response.setMapStatement(parseStatement(sections.get(MAP_STATEMENT)));
 
     return response;
@@ -252,11 +254,6 @@ public class SectionedResponseFormat implements ResponseFormat
   {
     String name = header.toUpperCase(Locale.ROOT);
 
-    if (name.equals("MAPIT"))
-    {
-      return MAP_IT;
-    }
-
     if (name.equals("MAPSTATEMENT"))
     {
       return MAP_STATEMENT;
@@ -278,6 +275,28 @@ public class SectionedResponseFormat implements ResponseFormat
     return word.equals("true") || word.equals("yes");
   }
 
+  private static String parseOptional(String value)
+  {
+    if (value == null)
+    {
+      return null;
+    }
+
+    String text = value.trim();
+
+    if (text.isEmpty() || isNone(text))
+    {
+      return null;
+    }
+
+    return text;
+  }
+
+  private static boolean isNone(String value)
+  {
+    return value.toLowerCase(Locale.ROOT).matches("none\\W*|n/a\\W*|null\\W*");
+  }
+
   private static String parseStatement(String value)
   {
     if (value == null)
@@ -287,7 +306,7 @@ public class SectionedResponseFormat implements ResponseFormat
 
     String statement = CODE_FENCE.matcher(value.trim()).replaceAll("").trim();
 
-    if (statement.isEmpty() || statement.toLowerCase(Locale.ROOT).matches("none\\W*|n/a\\W*|null\\W*"))
+    if (statement.isEmpty() || isNone(statement))
     {
       return null;
     }

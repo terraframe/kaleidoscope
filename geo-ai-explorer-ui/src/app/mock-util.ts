@@ -1,8 +1,11 @@
+/*
+ * Copyright (c) 2025 TerraFrame
+ *
+ * Licensed under the MIT License. See the LICENSE file in the project root
+ * for full license information.
+ */
 import { ChatMessage, LocationPage } from './models/chat.model';
 import { Configuration } from './models/configuration.model';
-import { GeoObject } from './models/geoobject.model';
-import { Style } from './models/style.model';
-import { ExplorerInit } from './service/explorer.service';
 
 export class MockUtil {
   private static loremSentences: string[] = [
@@ -172,8 +175,6 @@ As well as numerous census tracts, real properties, and other infrastructure.`,
       statements: [],
     },
   ];
-
-  public static explorerInit: ExplorerInit = {};
 
   public static locations: LocationPage = {
     statement: 'A list of available locations',

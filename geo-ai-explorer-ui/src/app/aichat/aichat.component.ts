@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 TerraFrame
+ *
+ * Licensed under the MIT License. See the LICENSE file in the project root
+ * for full license information.
+ */
 import { Component, ElementRef, HostListener, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -28,8 +34,9 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 
 import { ChatService } from '../service/chat-service.service';
-import { initialState, parseText } from '../state/chat.state';
-import { ChatMessage, Fact, LocationPage, Project } from '../models/chat.model';
+import { CachedPageResult, ExplorerCacheService } from '../service/explorer.cache.service';
+import { parseText } from '../state/chat.state';
+import { ChatMessage, Fact, Project } from '../models/chat.model';
 import { ErrorService } from '../service/error-service.service';
 import {
   ExplorerActions,
@@ -39,6 +46,7 @@ import {
   WorkflowStep,
 } from '../state/explorer.state';
 import { ExplorerService } from '../service/explorer.service';
+import { Meta } from '@angular/platform-browser';
 import { GeoObject } from '../models/geoobject.model';
 import { CachedExplorerPages, ExplorerSessionStateService } from '../service/explorer-session-state.service';
 import { ReportService } from '../service/report.service';
@@ -82,7 +90,6 @@ interface ProjectChoice {
 
 interface RenderedChatMessage extends ChatMessage {
   renderedHtml: string;
-  savedQueryIndex: number | null;
 }
 
 @Component({
@@ -133,9 +140,7 @@ export class AichatComponent {
 
   workflowStep$: Observable<WorkflowStep> = this.store.select(getWorkflowStep);
   workflowData$: Observable<any> = this.store.select(getWorkflowData);
-  savedQueries$: Observable<CachedExplorerPages[]>;
   onWorkflowStepChange: Subscription;
-  onSavedQueriesChange: Subscription;
   onReportTemplatesChange: Subscription;
 
   public conversations: ChatConversation[] = [];
@@ -183,9 +188,11 @@ export class AichatComponent {
   public editingSavedQueryId: string | null = null;
   public editingSavedQueryTitle = '';
   public sidebarWidthPx = this.loadSidebarWidth();
+  // Rendered into index.html by the server (IndexHtmlController). Absent under `ng serve`.
+  public appVersion: string | null = null;
+  public appBuildTime: string | null = null;
   private resizingSidebar = false;
   private markdownCache = new Map<string, string>();
-  private savedQueryIndexById = new Map<string, number>();
 
   /**
    * Matches the `#/internalLocationInspect/<uri>` links that parseText()
@@ -206,21 +213,19 @@ export class AichatComponent {
 
   constructor(
     private chatService: ChatService,
-    private explorerService: ExplorerService,
+    private explorerService: ExplorerCacheService,
     private errorService: ErrorService,
     private messageService: MessageService,
     private confirmationService: ConfirmationService,
-    private explorerSessionState: ExplorerSessionStateService,
     private reportService: ReportService,
     private factService: FactService,
-    private projectService: ProjectService
+    private projectService: ProjectService,
+    private meta: Meta
   ) {
-    this.savedQueries$ = this.explorerSessionState.savedQueries$;
+    const versionTag = this.meta.getTag('name="app-version"');
+    this.appVersion = versionTag?.content || null;
+    this.appBuildTime = versionTag?.dataset['buildTime'] || null;
     this.activeSidebarTab = this.loadActiveSidebarTab();
-    this.onSavedQueriesChange = this.savedQueries$.subscribe((savedQueries) => {
-      this.savedQueryIndexById = new Map(savedQueries.map((query, index) => [query.id, index + 1]));
-      this.refreshRenderedMessages();
-    });
 
     this.loadConversations();
     this.reconcilePendingJobs();
@@ -254,7 +259,6 @@ export class AichatComponent {
 
   ngOnDestroy(): void {
     this.onWorkflowStepChange.unsubscribe();
-    this.onSavedQueriesChange.unsubscribe();
     this.onReportTemplatesChange.unsubscribe();
   }
 
@@ -462,7 +466,6 @@ export class AichatComponent {
     return {
       ...message,
       renderedHtml: message.sender === 'system' ? this.renderMarkdown(parsedText) : parsedText,
-      savedQueryIndex: this.isMappable(message) ? this.getSavedQueryIndexForConversation(conversation, message) : null,
     };
   }
 
@@ -700,14 +703,14 @@ export class AichatComponent {
 
     const request =
       conversation.type === 'report'
-        ? this.reportService.sendMessage(
-            sessionId,
-            message,
-            conversation.report ?? this.normalizeReportSelection(undefined),
-            this.selectedTemplate,
-            this.selectedProject,
-            this.selectedFacts
-          )
+        ? this.chatService.assistant(sessionId, message, (statusUrl) => {
+            // Persist the job's status URL onto the placeholder message so that
+            // if the page is closed or reloaded before the job settles,
+            // reconcilePendingJobs() can resume polling it (or fail it cleanly)
+            // on the next boot instead of leaving a permanent busy spinner.
+            system.pendingStatusUrl = statusUrl;
+            this.saveConversations();
+          })
         : this.chatService.sendMessage(sessionId, message, (statusUrl) => {
             // Persist the job's status URL onto the placeholder message so that
             // if the page is closed or reloaded before the job settles,
@@ -746,6 +749,7 @@ export class AichatComponent {
         }
       })
       .catch((error) => {
+        console.log('Error', error);
         this.errorService.handleError(error);
 
         const targetConversation = this.conversations.find((c) => c.id === conversationId);
@@ -884,86 +888,6 @@ export class AichatComponent {
     this.newConversation();
   }
 
-  viewCachedQuery(query: CachedExplorerPages): void {
-    this.store.dispatch(
-      ExplorerActions.showPagesOnMap({
-        pages: query.pages,
-        zoomMap: true,
-        step: WorkflowStep.MapAndResults,
-        data: { pageCacheId: query.id },
-      })
-    );
-  }
-
-  openSavedQueryChat(query: CachedExplorerPages): void {
-    if (this.editingSavedQueryId === query.id) {
-      return;
-    }
-
-    const target = this.findMappableMessageForQueryId(query.id);
-
-    if (!target) {
-      this.viewCachedQuery(query);
-      return;
-    }
-
-    this.activeConversationId = target.conversation.id;
-    this.refreshRenderedMessages();
-    this.saveConversations();
-    this.scrollToChatMessage(target.message.id);
-  }
-
-  startEditingSavedQueryTitle(event: Event, query: CachedExplorerPages): void {
-    event.stopPropagation();
-
-    if (this.editingSavedQueryId === query.id) {
-      this.cancelSavedQueryTitleEdit();
-      return;
-    }
-
-    this.editingSavedQueryId = query.id;
-    this.editingSavedQueryTitle = query.title;
-  }
-
-  saveSavedQueryTitle(event: Event, query: CachedExplorerPages): void {
-    event.stopPropagation();
-
-    const title = this.editingSavedQueryTitle.trim();
-
-    if (!title) {
-      return;
-    }
-
-    this.explorerSessionState.renameSavedPages(query.id, title);
-    this.editingSavedQueryId = null;
-    this.editingSavedQueryTitle = '';
-  }
-
-  cancelSavedQueryTitleEdit(event?: Event): void {
-    event?.stopPropagation();
-
-    this.editingSavedQueryId = null;
-    this.editingSavedQueryTitle = '';
-  }
-
-  deleteCachedQuery(event: Event, query: CachedExplorerPages): void {
-    event.stopPropagation();
-
-    this.confirmationService.confirm({
-      target: event.currentTarget as EventTarget,
-      header: 'Delete query?',
-      message: `Delete "${query.title}" from saved queries?`,
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Delete',
-      rejectLabel: 'Cancel',
-      acceptButtonStyleClass: 'p-button-danger',
-      rejectButtonStyleClass: 'p-button-secondary p-button-text',
-      accept: () => {
-        this.explorerSessionState.deleteCachedPages(query.id);
-      },
-    });
-  }
-
   formatQueryDate(query: CachedExplorerPages): string {
     return new Date(query.updatedAt).toLocaleString();
   }
@@ -972,12 +896,6 @@ export class AichatComponent {
     const total = query.pages.reduce((sum, page) => sum + (page.count ?? page.locations?.length ?? 0), 0);
 
     return `${total} result${total === 1 ? '' : 's'}`;
-  }
-
-  getMessageQueryId(message: ChatMessage): string | null {
-    const conversation = this.activeConversation;
-
-    return conversation ? this.getQueryIdForConversation(conversation, message) : null;
   }
 
   /**
@@ -989,123 +907,19 @@ export class AichatComponent {
     return message.mappable;
   }
 
-  /** Cache id of the pages a message maps to. */
-  private getQueryIdForConversation(conversation: ChatConversation, message: ChatMessage): string | null {
-    if (message.mapStatement) {
-      return this.explorerSessionState.getOrCreatePageRequestId(message.mapStatement, null, 0, 100);
-    }
-
-    const history = this.getMappableHistoryForConversation(conversation, message);
-
-    return history ? this.explorerSessionState.getOrCreateLocationsRequestId(history, 0, 100) : null;
-  }
-
   /**
    * Fetches the pages to draw on the map for a message. Messages with a map
    * statement run it directly. Older messages without one fall back to having
    * the map-it agent generate SPARQL from the conversation history.
    */
-  private fetchMapPages(conversation: ChatConversation, message: ChatMessage): Promise<LocationPage[]> | null {
+  private fetchMapPages(message: ChatMessage): Promise<CachedPageResult> | null {
     const statement = message.mapStatement;
 
     if (statement) {
-      return this.chatService.getPage(statement, null, 0, 100).then((page) => {
-        const pages = [page];
-
-        // Re-cache as a mapped chat query so it is labelled as one if saved
-        this.explorerSessionState.cachePages(
-          pages,
-          'chat-mapit',
-          this.explorerSessionState.getOrCreatePageRequestId(statement, null, 0, 100)
-        );
-
-        return pages;
-      });
+      return this.explorerService.getPage(statement, null, 0, 100);
     }
 
-    const history = this.getMappableHistoryForConversation(conversation, message);
-
-    return history ? this.chatService.getLocations(history, 0, 100) : null;
-  }
-
-  private getSavedQueryIndexForConversation(conversation: ChatConversation, message: ChatMessage): number | null {
-    const queryId = this.getQueryIdForConversation(conversation, message);
-
-    return queryId ? this.savedQueryIndexById.get(queryId) ?? null : null;
-  }
-
-  saveOrScrollQuery(event: Event, message: ChatMessage): void {
-    event.stopPropagation();
-
-    const queryId = this.getMessageQueryId(message);
-
-    if (!queryId) {
-      return;
-    }
-
-    const savedIndex = this.explorerSessionState.getSavedQueryIndex(queryId);
-
-    if (savedIndex != null) {
-      this.scrollToSavedQuery(queryId);
-      return;
-    }
-
-    const cached = this.explorerSessionState.getCachedPages(queryId);
-
-    if (cached) {
-      this.explorerSessionState.saveCachedPages(queryId);
-      this.scrollToSavedQuery(queryId);
-      return;
-    }
-
-    const conversation = this.activeConversation;
-    const request = conversation ? this.fetchMapPages(conversation, message) : null;
-
-    if (!request) {
-      return;
-    }
-
-    this.mapLoading = true;
-
-    request
-      .then((pages) => {
-        if (!this.explorerSessionState.hasResults(pages)) {
-          this.messageService.add({
-            key: 'explorer',
-            severity: 'info',
-            summary: 'Info',
-            detail: 'The query did not return any results!',
-            sticky: true,
-          });
-          return;
-        }
-
-        this.explorerSessionState.saveCachedPages(queryId);
-        this.scrollToSavedQuery(queryId);
-      })
-      .catch((error) => this.errorService.handleError(error))
-      .finally(() => {
-        this.mapLoading = false;
-      });
-  }
-
-  scrollToSavedQuery(queryId: string): void {
-    this.activeSidebarTab = 'queries';
-    this.saveActiveSidebarTab();
-
-    requestAnimationFrame(() => {
-      const el = document.getElementById(this.savedQueryElementId(queryId));
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-
-      if (el) {
-        this.highlightSavedQueryId = queryId;
-        window.setTimeout(() => {
-          if (this.highlightSavedQueryId === queryId) {
-            this.highlightSavedQueryId = null;
-          }
-        }, 1400);
-      }
-    });
+    return null;
   }
 
   scrollToChatMessage(messageId: string): void {
@@ -1132,56 +946,18 @@ export class AichatComponent {
     return `chat-message-${messageId}`;
   }
 
-  private findMappableMessageForQueryId(
-    queryId: string
-  ): { conversation: ChatConversation; message: ChatMessage } | null {
-    for (const conversation of this.conversations) {
-      const mappableMessages = conversation.messages.filter((message) => this.isMappable(message));
-
-      for (const message of mappableMessages) {
-        const messageQueryId = this.getQueryIdForConversation(conversation, message);
-
-        if (messageQueryId === queryId) {
-          return { conversation, message };
-        }
-      }
-    }
-
-    return null;
-  }
-
-  private getMappableHistoryForConversation(
-    conversation: ChatConversation,
-    message: ChatMessage
-  ): ChatMessage[] | null {
-    const index = conversation.messages.findIndex((m) => m.id === message.id);
-
-    if (index === -1) {
-      return null;
-    }
-
-    return conversation.messages.slice(0, index + 1).filter((m) => m.purpose === 'standard');
-  }
-
   mapIt(message: ChatMessage): void {
-    const conversation = this.activeConversation;
+    const request = this.fetchMapPages(message);
 
-    if (!conversation) {
-      return;
-    }
-
-    const request = this.fetchMapPages(conversation, message);
-    const pageCacheId = this.getQueryIdForConversation(conversation, message);
-
-    if (!request || !pageCacheId) {
+    if (!request) {
       return;
     }
 
     this.mapLoading = true;
 
     request
-      .then((pages) => {
-        let total = pages.map((p) => p.count).reduce((a, b) => a + b, 0);
+      .then(({ pageCacheId, page }) => {
+        let total = page.count;
 
         if (total === 0) {
           this.messageService.add({
@@ -1198,7 +974,7 @@ export class AichatComponent {
 
         this.store.dispatch(
           ExplorerActions.showPagesOnMap({
-            pages,
+            pages: [page],
             zoomMap: true,
             step,
             data: { pageCacheId },
@@ -1216,10 +992,7 @@ export class AichatComponent {
 
     this.explorerService
       .fullTextLookup(message.location!)
-      .then((page) => {
-        const pageCacheId = this.explorerSessionState.getOrCreateFullTextLookupId(message.location!);
-        this.explorerSessionState.cachePages([page], 'full-text-disambiguation', pageCacheId, message.location);
-
+      .then(({ pageCacheId, page }) => {
         this.store.dispatch(
           ExplorerActions.setPages({
             pages: [page],
@@ -1583,11 +1356,36 @@ export class AichatComponent {
 
   /** Asks the report agent to write the report from the current setup. */
   generateReport(): void {
-    if (!this.canGenerateReport) {
+    const conversation = this.activeConversation;
+    const report = this.activeReport;
+
+    if (!this.canGenerateReport || !conversation || !report) {
       return;
     }
 
-    this.sendMessage('Generate the report from the selected template, facts and section notes.');
+    // Disables the Generate button (see canGenerateReport) while the job runs.
+    conversation.loading = true;
+
+    this.reportService
+      .generate(report)
+      .then((pdf) => this.downloadBlob(pdf, 'report.pdf'))
+      .catch((error) => this.errorService.handleError(error))
+      .finally(() => (conversation.loading = false));
+  }
+
+  /** Saves `blob` to the user's machine as `filename`. */
+  private downloadBlob(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    // Revoke on the next tick so the browser has started the download first.
+    setTimeout(() => URL.revokeObjectURL(url));
   }
 
   sectionExampleHtml(section: ReportSection): string {
@@ -1804,6 +1602,24 @@ export class AichatComponent {
 
     this.fact = { ...fact, statements: [...(fact.statements ?? [])] };
     this.visible = true;
+  }
+
+  viewFact(event: Event, fact: Fact): void {
+    event.stopPropagation();
+
+    const message: ChatMessage = {
+      id: fact.id!.toString(),
+      sender: 'system',
+      text: fact.text,
+      mappable: true,
+      ambiguous: false,
+      parsedText: fact.text,
+      purpose: 'standard',
+      statements: fact.statements,
+      mapStatement: fact.mapStatement,
+    };
+
+    this.mapIt(message);
   }
 
   saveFact(): void {

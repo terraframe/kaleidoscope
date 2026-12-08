@@ -18,15 +18,14 @@ import org.springframework.stereotype.Service;
 
 import net.geoprism.geoai.explorer.core.config.AppProperties;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
-import net.geoprism.geoai.explorer.core.model.History;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.PromptResponse;
+import net.geoprism.geoai.explorer.core.model.SectionData;
 import net.geoprism.geoai.explorer.core.model.ToolResponse;
 import net.geoprism.geoai.explorer.core.service.format.LocationHandles;
 import net.geoprism.geoai.explorer.core.service.format.ResponseFormat;
 import net.geoprism.geoai.explorer.core.service.format.ResponseFormatResolver;
 import net.geoprism.geoai.explorer.core.service.prompt.ChatPromptService;
-import net.geoprism.geoai.explorer.core.service.prompt.MapItPromptService;
 import net.geoprism.geoai.explorer.core.service.prompt.ReportPromptService;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.bedrockagentcore.BedrockAgentCoreAsyncClient;
@@ -111,9 +110,6 @@ public class BedrockService
   private ChatPromptService   chatPromptService;
 
   @Autowired
-  private MapItPromptService  mapItPromptService;
-
-  @Autowired
   private ReportPromptService reportPromptService;
 
   @Autowired
@@ -171,9 +167,13 @@ public class BedrockService
      * Preserve your application's original session ID rather than exposing the
      * normalized AgentCore session ID.
      */
+    String mapStatement = MapStatementValidator.validate(response.getMapStatement());
+
     message.setSessionId(sessionId);
-    message.setMappable(response.getMapIt());
     message.setAmbiguous(response.getAmbiguous());
+    message.setLocation(response.getLocation());
+    message.setMapStatement(mapStatement);
+    message.setMappable(mapStatement != null);
     message.setStatements(result.toolResponses()
         .stream() //
         .filter(t -> t.getName().equals(ToolService.QUERY_TOOL))
@@ -181,53 +181,18 @@ public class BedrockService
         .filter(s -> StringUtils.isNotBlank(s))
         .toList());
 
-    /*
-     * The map statement is only requested when mapIt is true. Drop a stray one
-     * so that the UI only offers "View on Map" for mappable answers.
-     */
-    if (Boolean.TRUE.equals(response.getMapIt()))
-    {
-      message.setMapStatement(MapStatementValidator.validate(response.getMapStatement()));
-    }
-    else if (StringUtils.isNotBlank(response.getMapStatement()))
-    {
-      log.warn("Ignoring map statement returned with mapIt=false: {}", response.getMapStatement());
-    }
-
     return message;
   }
 
-  public String getLocationSparql(History history) throws InterruptedException, ExecutionException, TimeoutException
+  public String report(String sessionId, SectionData selection) throws InterruptedException, ExecutionException, TimeoutException
   {
-    String text = history.toText();
-
-    log.info("Invoking SPARQL AgentCore harness {} with text: {}", properties.getSparqlAgentHarnessArn(), text);
+    String inputText = JsonMapper.shared().writeValueAsString(selection);
 
     String response = invokeHarness( //
-        properties.getSparqlAgentHarnessArn(), //
-        properties.getSparqlAgentHarnessEndpoint(), //
+        properties.getChatAgentHarnessArn(), //
+        properties.getChatAgentHarnessEndpoint(), //
         UUID.randomUUID().toString(), //
-        mapItPromptService.getPrompt(), //
-        text, //
-        null, // No custom model needed
-        new LinkedList<>(), //
-        LocationHandles.NONE).text();
-
-    /*
-     * Retaining the workaround from the old implementation.-
-     */
-    response = response.replace("<REDACTED>", "sparql");
-
-    return stripCodeFence(response);
-  }
-
-  public String report(String sessionId, String inputText) throws InterruptedException, ExecutionException, TimeoutException
-  {
-    String response = invokeHarness( //
-        properties.getSparqlAgentHarnessArn(), //
-        properties.getSparqlAgentHarnessEndpoint(), //
-        UUID.randomUUID().toString(), //
-        reportPromptService.getPrompt(), //
+        reportPromptService.getReportGenerationPrompt(), //
         inputText, //
         null, // No custom model needed
         toolService.getReportTools(), //
@@ -239,6 +204,25 @@ public class BedrockService
     response = response.replace("<REDACTED>", "sparql");
 
     return stripCodeFence(response);
+  }
+
+  public Message assistant(String sessionId, String inputText) throws InterruptedException, ExecutionException, TimeoutException
+  {
+    String response = invokeHarness( //
+        properties.getChatAgentHarnessArn(), //
+        properties.getChatAgentHarnessEndpoint(), //
+        UUID.randomUUID().toString(), //
+        reportPromptService.getReportAssistantPrompt(), //
+        inputText, //
+        null, // No custom model needed
+        toolService.getReportTools(), //
+        LocationHandles.NONE).text();
+
+    Message message = new Message();
+    message.setContent(response);
+    message.setSessionId(sessionId);
+
+    return message;
   }
 
   private ToolExecution executeToolCall(ToolCall call, LocationHandles handles)

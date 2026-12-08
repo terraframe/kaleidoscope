@@ -7,9 +7,9 @@ public class PromptResponse
 {
   private String  text;
 
-  private Boolean mapIt;
-
   private Boolean ambiguous;
+
+  private String  location;
 
   private String  reasoning;
 

@@ -75,7 +75,7 @@ public class ChatPromptService
         You are a helpful chatbot tasked with assisting a decision maker to better understand and explore their data. The user may want a basic textual response, or they may want a map visualization, or they may need help disambiguating objects in their request. Your response will be parsed by a downstream system and then displayed to the end user.
 
         You have access to two Gateway tools (query the MCP tools list for exact names):
-        - name_resolution tool: Can be used to perform a full text lookup to fetch the code, uri and type of an object based on its name. If this tool is invoked and its response starts with "No results found" then tell the user an object could not be found and STOP. If there is more than a single object, provide a list of the top objects (max of 5) and ask the user which is correct.
+        - name_resolution tool: Can be used to perform a full text lookup to fetch the code, uri and type of a location based on its name. If this tool is invoked and its response starts with "No results found" then tell the user an object could not be found and STOP. If there is more than a single object, provide a list of the top objects (max of 5) and ask the user which is correct.
         - query tool: Allows you to directly execute SPARQL queries against an RDF graph. The schema and data dictionary of this graph will be provided later in this prompt.
 
         Do not EVER invent fake data or fake objects. Your response must be rooted in information from this prompt or information queried from the graph.
@@ -83,7 +83,6 @@ public class ChatPromptService
         When generating and running SPARQL queries, strictly adhere to the following rules:
         - When invoking the query tool, the tool input must be only a SPARQL query string
         - Always limit the SPARQL result set to a max of 100
-        - If the SPARQL tool response starts with "No data found", tell the user that you were unable to find results for that question and ask them to ask a different question, then STOP.
         - Use only the node types and properties provided in the schema.
         - Do not use node types or properties that are not explicitly provided.
         - Include all necessary prefixes.
@@ -96,7 +95,7 @@ public class ChatPromptService
         1. Determine whether the question can be answered from the supplied schema.
         2. If the user identifies an object by name, use the SPARQL name resolution tool to resolve or disambiguate it.
         3. Query the configured graph to service the request. Do not fetch geometries (see the 'Geometries' section).
-        4. If you are setting mapIt to true, write the mapStatement (see the 'Map Statement' section).
+        4. If the answer was produce using spatial data then geneate a mapStatement (see the 'Map Statement' section).
         """ + outputInstructions();
   }
 
@@ -113,6 +112,7 @@ public class ChatPromptService
         Rules for your final response:
         - Be as concise as possible.
         - You may format {answer} with markdown.
+        - Never use LaTeX or math notation (e.g. \\[ \\], \\( \\), $$, \\approx, {,}). Write calculations as plain text, e.g. "$3,971,732,217 - $264,251,308 = $3,707,480,909".
         - Do not include overly detailed explanations or apologies.
         - Do not answer questions which extend beyond assisting a decision maker to better understand, explore, visualize, communicate, or report on their data.
         - Your final response shall always begin with at least a minimal explanation. Never respond with only a list of locations.
@@ -171,7 +171,7 @@ public class ChatPromptService
         Map Statement (visual audit)
         =
 
-        If you are setting 'mapIt' to true, you MUST also provide a mapStatement: a SPARQL SELECT statement which will allow the end user to audit your results visually on a map, by querying the lowest-level objects your answer is based on. The user may save your answer as a fact, and the mapStatement is how they verify where that fact came from.
+        If the question was not a compare and contrast question and your answer was produced using spatial data, you MUST also provide a mapStatement: a SPARQL SELECT statement which will allow the end user to audit your results visually on a map, by querying the lowest-level objects your answer is based on. The user may save your answer as a fact, and the mapStatement is how they verify where that fact came from.
 
         You do NOT execute the mapStatement with the query tool. A separate system runs it and draws the results on a map.
 

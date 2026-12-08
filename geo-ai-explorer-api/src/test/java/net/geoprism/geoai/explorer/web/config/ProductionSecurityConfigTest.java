@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 TerraFrame
+ *
+ * Licensed under the MIT License. See the LICENSE file in the project root
+ * for full license information.
+ */
 package net.geoprism.geoai.explorer.web.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,7 +33,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import jakarta.servlet.http.Cookie;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, classes = Application.class, properties = { "mapbox.key=test", "spring.security.user.name=admin", "spring.security.user.password=password" })
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, classes = Application.class, properties = { "mapbox.key=test" })
 @AutoConfigureMockMvc
 public class ProductionSecurityConfigTest
 {

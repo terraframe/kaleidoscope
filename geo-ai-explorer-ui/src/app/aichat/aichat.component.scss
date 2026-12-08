@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2025 TerraFrame
+ *
+ * Licensed under the MIT License. See the LICENSE file in the project root
+ * for full license information.
+ */
 :host {
   display: block;
   width: 100%;
@@ -88,7 +94,7 @@
 .sidebar-tabs {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 2px;
   border: 1px solid var(--surface-border);
@@ -296,6 +302,11 @@
   color: var(--text-color-secondary);
   font-size: 0.76rem;
   line-height: 1.3;
+}
+
+.sidebar-version {
+  display: block;
+  margin-top: 0.35rem;
 }
 
 .conversation-loading {

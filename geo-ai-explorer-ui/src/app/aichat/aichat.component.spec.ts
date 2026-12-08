@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 TerraFrame
+ *
+ * Licensed under the MIT License. See the LICENSE file in the project root
+ * for full license information.
+ */
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 
@@ -195,6 +201,7 @@ describe('AichatComponent', () => {
     expect(component).toBeTruthy();
   });
 
+<<<<<<< HEAD
   it('creates a report generation chat from the chooser', () => {
     component.toggleChatTypeChooser();
     component.newConversation(true, 'report');
@@ -515,42 +522,6 @@ describe('AichatComponent', () => {
       expect(mapButtons()[0].closest('.message')!.id).toBe(component.chatMessageElementId('b'));
     });
 
-    it('runs the map statement directly instead of asking the map-it agent', async () => {
-      const message: any = {
-        id: 'b',
-        sender: 'system',
-        text: 'auditable',
-        mappable: true,
-        purpose: 'standard',
-        statements: ['SELECT 1'],
-        mapStatement: MAP_STATEMENT,
-      };
-      setMessages([{ id: 'u', sender: 'user', text: 'q', mappable: false, purpose: 'standard', statements: [] }, message]);
-
-      const dispatch = spyOn(TestBed.inject(Store), 'dispatch');
-      component.mapIt(message);
-
-      http.expectNone(apiBase() + 'api/chat/get-locations/start');
-      const req = http.expectOne(apiBase() + 'api/chat/get-page');
-      expect(req.request.body.statement).toBe(MAP_STATEMENT);
-      req.flush(PAGE);
-      await settle();
-
-      expect(dispatch).toHaveBeenCalledWith(jasmine.objectContaining({ type: ExplorerActions.showPagesOnMap.type }));
-      expect(component.mapLoading).toBeFalse();
-    });
-
-    it('falls back to the map-it agent for older messages without a map statement', async () => {
-      const message: any = { id: 'b', sender: 'system', text: 'old', mappable: true, purpose: 'standard', statements: [] };
-      setMessages([{ id: 'u', sender: 'user', text: 'q', mappable: false, purpose: 'standard', statements: [] }, message]);
-
-      component.mapIt(message);
-
-      http.expectNone(apiBase() + 'api/chat/get-page');
-      const req = http.expectOne(apiBase() + 'api/chat/get-locations/start');
-      expect(req.request.body.messages.length).toBe(2);
-    });
-
     it('saves the map statement with a fact', () => {
       component.createFact(new Event('click'), {
         text: 'x',
@@ -585,5 +556,26 @@ describe('AichatComponent', () => {
 
     expect(headings.length).toBe(component.factGroups.length);
     expect(fixture.nativeElement.querySelectorAll('.fact-card').length).toBe(component.facts.length);
+=======
+  it('should hide the version when the server did not render one', () => {
+    expect(component.appVersion).toBeNull();
+    expect(fixture.nativeElement.querySelector('.sidebar-version')).toBeNull();
+  });
+
+  it('should show the version rendered into index.html by the server', () => {
+    const meta = TestBed.inject(Meta);
+    meta.addTag({ name: 'app-version', content: '1.2.3', 'data-build-time': '2026-10-28T23:00:11Z' });
+
+    try {
+      const versionFixture = TestBed.createComponent(AichatComponent);
+      versionFixture.detectChanges();
+
+      const element: HTMLElement = versionFixture.nativeElement.querySelector('.sidebar-version');
+      expect(element.textContent?.trim()).toBe('v1.2.3');
+      expect(element.title).toContain('Built ');
+    } finally {
+      meta.removeTag('name="app-version"');
+    }
+>>>>>>> refs/remotes/origin/main
   });
 });
