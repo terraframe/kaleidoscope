@@ -5,5 +5,5 @@ turns:
     expect:
       toolCalled: query
       sparqlValid: true
-      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
       mapStatement: false   # compares scenarios

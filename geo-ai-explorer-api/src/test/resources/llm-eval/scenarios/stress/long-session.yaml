@@ -20,7 +20,7 @@ turns:
   - user: What is the financial impact of the two flood scenarios?
     expect:
       toolCalled: query
-      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
   - user: Which scenario is better and by how much?
   - user: What is the most common land use for land parcels?
   - user: What kinds of mitigation are in the combo plan?

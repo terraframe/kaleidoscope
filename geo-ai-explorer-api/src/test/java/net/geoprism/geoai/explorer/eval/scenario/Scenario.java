@@ -96,8 +96,9 @@ public record Scenario(String id, String description, List<String> tags, Double 
    * @param ref
    *          the reference query: {@code llm-eval/references/<ref>.rq}
    * @param columns
-   *          numeric columns to take values from; all numeric columns when
-   *          empty
+   *          numeric columns to take values from; every numeric column when
+   *          left out, none when {@code []} (to check only
+   *          {@code textColumns})
    * @param textColumns
    *          string columns whose values must also be mentioned, e.g. a land
    *          use label
@@ -110,21 +111,41 @@ public record Scenario(String id, String description, List<String> tags, Double 
    * @param match
    *          {@code all} (default): every value must appear; {@code any}: at
    *          least one must
+   * @param orColumns
+   *          another acceptable set of columns: the check also passes when
+   *          the answer has these values instead, e.g. a total instead of its
+   *          parts. Same {@code where}, {@code limit}, {@code tolerance} and
+   *          {@code match}; {@code textColumns} apply to both.
    */
-  public record NumbersExpectation(String ref, List<String> columns, List<String> textColumns, Map<String, String> where, Integer limit, Double tolerance, String match)
+  public record NumbersExpectation(String ref, List<String> columns, List<String> textColumns, Map<String, String> where, Integer limit, Double tolerance, String match, List<String> orColumns)
   {
     public NumbersExpectation
     {
-      columns = columns == null ? List.of() : List.copyOf(columns);
+      // null and [] differ: null takes every numeric column, [] takes none.
+      columns = columns == null ? null : List.copyOf(columns);
+      orColumns = orColumns == null ? null : List.copyOf(orColumns);
       textColumns = textColumns == null ? List.of() : List.copyOf(textColumns);
       where = where == null ? Map.of() : Map.copyOf(where);
       tolerance = tolerance == null ? EvalSettings.DEFAULT_TOLERANCE : tolerance;
       match = match == null ? "all" : match;
     }
 
+    public NumbersExpectation(String ref, List<String> columns, List<String> textColumns, Map<String, String> where, Integer limit, Double tolerance, String match)
+    {
+      this(ref, columns, textColumns, where, limit, tolerance, match, null);
+    }
+
     public boolean matchAll()
     {
       return !"any".equalsIgnoreCase(match);
+    }
+
+    /**
+     * This expectation with {@link #orColumns} as its columns.
+     */
+    public NumbersExpectation alternative()
+    {
+      return new NumbersExpectation(ref, orColumns, textColumns, where, limit, tolerance, match, null);
     }
   }
 

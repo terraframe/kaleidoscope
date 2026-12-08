@@ -472,8 +472,25 @@ public class Scorer
 
   CheckResult numbersCheck(NumbersExpectation numbers, String content)
   {
-    String name = "numbers:" + numbers.ref();
+    CheckResult result = numbersCheck("numbers:" + numbers.ref(), numbers, content);
 
+    if (result.getStatus() != FAIL || numbers.orColumns() == null)
+    {
+      return result;
+    }
+
+    CheckResult alternative = numbersCheck("numbers:" + numbers.ref(), numbers.alternative(), content);
+
+    if (alternative.getStatus() == PASS)
+    {
+      return alternative;
+    }
+
+    return CheckResult.of(result.getName(), DATA, FAIL, result.getDetail() + ". Or columns " + numbers.orColumns() + ": " + alternative.getDetail());
+  }
+
+  private CheckResult numbersCheck(String name, NumbersExpectation numbers, String content)
+  {
     if (references == null)
     {
       return CheckResult.of(name, DATA, SKIP, "No test data available for reference queries");
@@ -533,37 +550,51 @@ public class Scorer
       return CheckResult.of("sparql-valid", DATA, SKIP, "No SPARQL queries were run");
     }
 
-    List<String> problems = new ArrayList<>();
+    // The last query is the one the answer rests on. A problem with an
+    // earlier one that the model then recovered from is only a warning.
+    ToolRecord last = queries.get(queries.size() - 1);
+    String lastProblem = sparqlProblem(last);
 
-    for (ToolRecord query : queries)
+    if (lastProblem != null)
     {
-      if (query.getStatement() == null)
-      {
-        problems.add("query " + query.getId() + " has no statement");
-        continue;
-      }
-
-      try
-      {
-        QueryFactory.create(query.getStatement());
-      }
-      catch (RuntimeException e)
-      {
-        problems.add("query " + query.getId() + " does not parse: " + e.getMessage());
-        continue;
-      }
-
-      if (!query.isSuccess())
-      {
-        problems.add("query " + query.getId() + " failed: " + abbreviate(query.getResultText(), 160));
-      }
-      else if (query.getRowCount() != null && query.getRowCount() == 0)
-      {
-        problems.add("query " + query.getId() + " returned no rows");
-      }
+      return CheckResult.of("sparql-valid", DATA, FAIL, lastProblem);
     }
 
-    return problems.isEmpty() ? CheckResult.of("sparql-valid", DATA, PASS, null) : CheckResult.of("sparql-valid", DATA, FAIL, String.join("; ", problems));
+    List<String> earlier = queries.subList(0, queries.size() - 1).stream().map(Scorer::sparqlProblem).filter(p -> p != null).toList();
+
+    return earlier.isEmpty() ? CheckResult.of("sparql-valid", DATA, PASS, null) : CheckResult.of("sparql-valid", DATA, WARN, "Recovered from: " + String.join("; ", earlier));
+  }
+
+  /**
+   * What is wrong with a query the model ran, or null when nothing is.
+   */
+  private static String sparqlProblem(ToolRecord query)
+  {
+    if (query.getStatement() == null)
+    {
+      return "query " + query.getId() + " has no statement";
+    }
+
+    try
+    {
+      QueryFactory.create(query.getStatement());
+    }
+    catch (RuntimeException e)
+    {
+      return "query " + query.getId() + " does not parse: " + e.getMessage();
+    }
+
+    if (!query.isSuccess())
+    {
+      return "query " + query.getId() + " failed: " + abbreviate(query.getResultText(), 160);
+    }
+
+    if (query.getRowCount() != null && query.getRowCount() == 0)
+    {
+      return "query " + query.getId() + " returned no rows";
+    }
+
+    return null;
   }
 
   // ---------------------------------------------------------------------------

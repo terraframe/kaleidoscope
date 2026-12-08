@@ -8,7 +8,7 @@ turns:
       toolCalled: query
   - user: try again
     expect:
-      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
   - user: break the financial impact down by type of structure
     expect:
       toolCalled: query

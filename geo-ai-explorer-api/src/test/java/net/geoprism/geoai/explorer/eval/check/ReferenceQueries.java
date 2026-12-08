@@ -105,7 +105,7 @@ public class ReferenceQueries
     for (Row row : rows)
     {
       row.values().forEach((column, value) -> {
-        boolean wanted = expectation.columns().isEmpty() ? value instanceof Double : expectation.columns().contains(column);
+        boolean wanted = expectation.columns() == null ? value instanceof Double : expectation.columns().contains(column);
 
         if (wanted && value instanceof Double number)
         {

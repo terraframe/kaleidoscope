@@ -31,6 +31,14 @@ public class NumberExtractorTest
   }
 
   @Test
+  public void readsScaleWordsAfterUnicodeSpaces()
+  {
+    // gpt-oss writes a narrow no-break space (U+202F) before scale words.
+    assertTrue(found("structure value **$442\u202Fmillion**", 442_364_313.25, 0));
+    assertTrue(found("$71.6\u00A0million", 71_623_142.19, 0));
+  }
+
+  @Test
   public void readsScaleWords()
   {
     assertTrue(found("about $3.97 billion at risk", 3_971_732_216.82, 0));

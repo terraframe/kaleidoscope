@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -215,6 +216,71 @@ public class ScorerTest
 
     assertFalse(turn.isPassed());
     assertTrue(check(turn, "sparql-valid").getDetail().contains("no rows"));
+  }
+
+  @Test
+  public void sparqlValidOnlyWarnsWhenTheModelRecovered()
+  {
+    TurnRecord turn = answered("There are 3 structures.", query("SELECT ?s WHERE { ?s ?p ?o }", 0), query("SELECT ?s WHERE { ?s ?p ?o }", 3));
+
+    scorer.score(new Expectation(null, null, null, null, true, null, null), turn);
+
+    assertTrue(turn.isPassed(), () -> failures(turn));
+    assertEquals(CheckStatus.WARN, check(turn, "sparql-valid").getStatus());
+    assertTrue(check(turn, "sparql-valid").getDetail().contains("no rows"));
+  }
+
+  @Test
+  public void sparqlValidFailsWhenTheLastQueryFails()
+  {
+    TurnRecord turn = answered("There are no structures.", query("SELECT ?s WHERE { ?s ?p ?o }", 3), query("SELECT ?s WHERE { ?s ?p ?o }", 0));
+
+    scorer.score(new Expectation(null, null, null, null, true, null, null), turn);
+
+    assertFalse(turn.isPassed());
+    assertEquals(CheckStatus.FAIL, check(turn, "sparql-valid").getStatus());
+  }
+
+  @Test
+  public void emptyColumnsChecksOnlyText()
+  {
+    NumbersExpectation landUse = new NumbersExpectation("land-use-counts", List.of(), List.of("landUse"), null, 1, null, null);
+
+    TurnRecord turn = answered("The most common land use is **Single Family**.");
+
+    scorer.score(expect(landUse), turn);
+
+    assertTrue(turn.isPassed(), () -> failures(turn));
+  }
+
+  @Test
+  public void leftOutColumnsTakesEveryNumericColumn()
+  {
+    NumbersExpectation landUse = new NumbersExpectation("land-use-counts", null, List.of("landUse"), null, 1, null, null);
+
+    TurnRecord turn = answered("The most common land use is **Single Family**.");
+
+    scorer.score(expect(landUse), turn);
+
+    assertFalse(turn.isPassed());
+  }
+
+  @Test
+  public void orColumnsAcceptsATotalInsteadOfItsParts()
+  {
+    NumbersExpectation parts = new NumbersExpectation("financial-impact-by-scenario", List.of("structureValue", "contentsValue"), null, Map.of("scenarioCode", "2"), null, null, null, List.of("totalValue"));
+    double total = references.expected(parts.alternative()).numbers().get(0);
+    double structures = references.expected(new NumbersExpectation("financial-impact-by-scenario", List.of("structureValue"), null, Map.of("scenarioCode", "2"), null, null, null)).numbers().get(0);
+
+    TurnRecord totalOnly = answered(String.format(Locale.ROOT, "The total financial impact is $%,.2f.", total));
+    TurnRecord partsOnly = answered(String.format(Locale.ROOT, "Structures are worth $%,.2f.", structures));
+
+    scorer.score(expect(parts), totalOnly);
+    scorer.score(expect(parts), partsOnly);
+
+    assertTrue(totalOnly.isPassed(), () -> failures(totalOnly));
+    assertFalse(partsOnly.isPassed());
+    assertTrue(check(partsOnly, "numbers:financial-impact-by-scenario").getDetail().contains("Or columns [totalValue]"));
   }
 
   @Test

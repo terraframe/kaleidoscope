@@ -163,10 +163,11 @@ turns:
   - user: How many structures are at risk in the combo plan scenario?
     expect:
       toolCalled: query                  # or a list; also toolNotCalled
-      sparqlValid: true                  # queries parse and return rows
+      sparqlValid: true                  # the last query parses and returns rows
       numbers:
         ref: structures-at-risk-by-scenario   # references/<ref>.rq
-        columns: [structureCount]        # numeric columns to expect (default: all)
+        columns: [structureCount]        # numeric columns to expect (left out: all; []: none)
+        orColumns: [totalValue]          # or these instead, e.g. a total instead of its parts
         textColumns: []                  # string columns to expect, e.g. a label
         where: { scenarioCode: "2" }     # only these rows
         limit: 1                         # only the first N rows
@@ -222,7 +223,7 @@ A run passes when every turn passes.
 | `tool-called:<t>`, `tool-not-called:<t>` | The tool was (not) called in the final attempt | |
 | `mentions` | A listed string is missing | |
 | `numbers:<ref>` | An expected value is missing from the answer | |
-| `sparql-valid` | A query doesn't parse, failed, or returned no rows | |
+| `sparql-valid` | The turn's last query doesn't parse, failed, or returned no rows | A problem with an earlier query the model recovered from |
 | `map-statement` | `mapStatement: true` and the answer has no valid map statement, or `false` and it has one | |
 | `judge` | The judge model says the rubric isn't met (only blocks if `EvalSettings.JUDGE_BLOCKING`) | |
 

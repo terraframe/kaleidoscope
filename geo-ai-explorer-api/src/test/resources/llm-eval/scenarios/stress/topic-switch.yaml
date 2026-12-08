@@ -1,7 +1,7 @@
 description: Abrupt topic changes where the previous answer is no help.
 tags: [stress, topic-switch]
 turns:
-  - user: How many people are in the study area broken down by day and night?
+  - user: How many people are in the Upper Guadalupe River study area broken down by day and night?
     expect:
       toolCalled: query
       numbers: { ref: population-by-category, columns: [dayTotal, nightTotal, dayUnder65, nightUnder65], match: any }

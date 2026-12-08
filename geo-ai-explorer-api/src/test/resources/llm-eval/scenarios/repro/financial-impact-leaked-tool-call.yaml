@@ -7,7 +7,7 @@ turns:
   - user: What is the financial impact of the two flood scenarios?
     expect:
       toolCalled: query
-      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue] }
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
   - user: break the financial impact down by type of structure
     expect:
       toolCalled: query

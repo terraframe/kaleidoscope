@@ -48,6 +48,10 @@ public final class NumberExtractor
       return candidates;
     }
 
+    // Models write no-break, narrow no-break and thin spaces ("$442\u202Fmillion");
+    // \s doesn't match them.
+    text = text.replaceAll("[\\u00A0\\u2007\\u2009\\u202F]", " ");
+
     Matcher matcher = NUMBER.matcher(text);
 
     while (matcher.find())
