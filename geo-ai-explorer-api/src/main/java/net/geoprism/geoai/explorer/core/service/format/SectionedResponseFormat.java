@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
 
 import net.geoprism.geoai.explorer.core.config.AppProperties;
 import net.geoprism.geoai.explorer.core.model.PromptResponse;
+import net.geoprism.geoai.explorer.core.service.LeakedToolCall;
+import net.geoprism.geoai.explorer.core.service.LeakedToolCallException;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockApiFormat;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockModelConfig;
 import tools.jackson.databind.json.JsonMapper;
@@ -230,6 +232,17 @@ public class SectionedResponseFormat implements ResponseFormat
 
     if (current == null)
     {
+      /*
+       * A reply with no headers that is only a query is a tool call the model
+       * wrote out instead of making it, not an answer: fail the attempt so
+       * ChatService retries it. A query the user asked for comes inside the
+       * ANSWER section, so it never gets here.
+       */
+      if (LeakedToolCall.isBareSparql(text))
+      {
+        throw new LeakedToolCallException(text);
+      }
+
       log.warn("Chat response has no section headers; treating all of it as the answer");
 
       preamble = text;

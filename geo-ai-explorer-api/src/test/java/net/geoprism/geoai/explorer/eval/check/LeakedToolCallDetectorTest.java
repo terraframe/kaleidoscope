@@ -32,10 +32,17 @@ public class LeakedToolCallDetectorTest
   }
 
   @Test
-  public void detectsBareSparql()
+  public void detectsBareSparqlAsRawOutput()
   {
-    assertTrue(LeakedToolCallDetector.isLeakedToolCall("PREFIX obj: <https://spn.geoprism.net#>\nSELECT ?s FROM <https://spn.geoprism.net/spn> WHERE { ?s a obj:Structure }"));
-    assertTrue(LeakedToolCallDetector.isLeakedToolCall("```sparql\nSELECT ?s WHERE { ?s ?p ?o }\n```"));
+    assertTrue(LeakedToolCallDetector.isToolInput("PREFIX obj: <https://spn.geoprism.net#>\nSELECT ?s FROM <https://spn.geoprism.net/spn> WHERE { ?s a obj:Structure }"));
+    assertTrue(LeakedToolCallDetector.isToolInput("```sparql\nSELECT ?s WHERE { ?s ?p ?o }\n```"));
+  }
+
+  @Test
+  public void acceptsAnAnswerThatIsARequestedQuery()
+  {
+    // "What's the SPARQL query for that?" answered inside the ANSWER section
+    assertFalse(LeakedToolCallDetector.isLeakedToolCall("```sparql\nSELECT ?s WHERE { ?s ?p ?o }\n```"));
   }
 
   @Test

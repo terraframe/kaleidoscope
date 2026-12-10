@@ -14,8 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
  * result of running it.
  *
  * Builds on {@link LeakedToolCall}, the check {@code ChatService} retries on,
- * and adds the bare-query case: a leaked call can also arrive as the
- * answer's text.
+ * which covers both the JSON and the bare-query case.
  */
 public final class LeakedToolCallDetector
 {
@@ -27,31 +26,18 @@ public final class LeakedToolCallDetector
 
   private static final Pattern CODE_FENCE       = Pattern.compile("^```[a-zA-Z]*\\s*|\\s*```$");
 
-  /**
-   * An answer that is nothing but a SPARQL query: it starts with a prologue
-   * or query form keyword and contains a WHERE clause.
-   */
-  private static final Pattern BARE_SPARQL      = Pattern.compile("^(PREFIX\\s+\\w*:|BASE\\s+<|SELECT\\s|ASK\\s|CONSTRUCT\\s|DESCRIBE\\s)[\\s\\S]*\\bWHERE\\s*\\{", Pattern.CASE_INSENSITIVE);
-
   private LeakedToolCallDetector()
   {
   }
 
   /**
-   * True when the answer is tool input rather than a result. The JSON case is
+   * True when the answer is tool input rather than a result. This is
    * {@link LeakedToolCall}, the check ChatService retries on, so the suite
-   * and production agree; a bare SPARQL query is caught here as well.
+   * and production agree.
    */
   public static boolean isLeakedToolCall(String content)
   {
-    if (content == null)
-    {
-      return false;
-    }
-
-    String text = CODE_FENCE.matcher(content.trim()).replaceAll("").trim();
-
-    return BARE_SPARQL.matcher(text).find() || LeakedToolCall.isLeakedToolCall(content);
+    return LeakedToolCall.isLeakedToolCall(content);
   }
 
   /**
@@ -69,7 +55,7 @@ public final class LeakedToolCallDetector
 
     String text = CODE_FENCE.matcher(raw.trim()).replaceAll("").trim();
 
-    if (BARE_SPARQL.matcher(text).find())
+    if (LeakedToolCall.isBareSparql(text))
     {
       return true;
     }

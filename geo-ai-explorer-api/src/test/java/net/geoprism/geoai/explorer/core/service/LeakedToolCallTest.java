@@ -45,6 +45,38 @@ public class LeakedToolCallTest
   }
 
   @Test
+  public void bareSparqlQueryIsRecognized()
+  {
+    assertTrue(LeakedToolCall.isBareSparql("PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nSELECT ?s\nFROM <GRAPH>\nWHERE {\n  ?s rdf:type ?t .\n}"));
+    assertTrue(LeakedToolCall.isBareSparql("select ?s where { ?s ?p ?o }"));
+    assertTrue(LeakedToolCall.isBareSparql("```sparql\nSELECT ?s WHERE { ?s ?p ?o }\n```"));
+  }
+
+  @Test
+  public void aBareQueryAnswerIsNotALeakByItself()
+  {
+    // The user may have asked for the query: only the response format can
+    // tell, so isLeakedToolCall leaves bare queries alone.
+    assertFalse(LeakedToolCall.isLeakedToolCall("```sparql\nSELECT ?s WHERE { ?s ?p ?o }\n```"));
+  }
+
+  @Test
+  public void bareSparqlQueryEscapedAsAJsonStringIsRecognized()
+  {
+    // As seen in an eval run (capability/land-use): the map statement, with
+    // literal \n escapes, as the whole reply.
+    assertTrue(LeakedToolCall.isBareSparql("PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\\nPREFIX obj: <https://spn.geoprism.net#>\\nSELECT DISTINCT ?uri ?type ?code ?label ?wkt ?landUse\\nFROM <GRAPH>\\nWHERE {\\n  ?uri rdf:type obj:LandParcel .\\n}"));
+  }
+
+  @Test
+  public void answersThatMentionAQueryAreNotDetected()
+  {
+    assertFalse(LeakedToolCall.isBareSparql("I ran this query:\n\nPREFIX obj: <https://spn.geoprism.net#>\nSELECT ?s WHERE { ?s ?p ?o }\n\nIt returned 3 rows."));
+    assertFalse(LeakedToolCall.isBareSparql("Select the study area you mean from the list below."));
+    assertFalse(LeakedToolCall.isBareSparql("Prefix codes such as RES1 mean residential structures."));
+  }
+
+  @Test
   public void normalAnswersAreNotDetected()
   {
     assertFalse(LeakedToolCall.isLeakedToolCall(null));

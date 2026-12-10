@@ -173,26 +173,6 @@ public class ChatService
     return text.substring(0, 500) + "...";
   }
 
-  /**
-   * The model wrote a tool call out as text instead of making it, so the reply
-   * is the tool's arguments rather than an answer. See {@link LeakedToolCall}.
-   */
-  private static class LeakedToolCallException extends RuntimeException
-  {
-    private final String content;
-
-    private LeakedToolCallException(String content)
-    {
-      super("Chat agent returned a tool call as text instead of an answer.");
-      this.content = content;
-    }
-
-    public String getContent()
-    {
-      return content;
-    }
-  }
-
   private boolean isUnableToAssistResponse(Message message)
   {
     return message != null && message.getContent() != null && message.getContent().toLowerCase().contains("i am unable to assist");

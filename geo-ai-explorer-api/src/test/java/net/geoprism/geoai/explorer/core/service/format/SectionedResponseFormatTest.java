@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
 import net.geoprism.geoai.explorer.core.model.PromptResponse;
+import net.geoprism.geoai.explorer.core.service.LeakedToolCallException;
 import net.geoprism.geoai.explorer.core.service.MapStatementValidator;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessBedrockModelConfig;
 
@@ -209,6 +211,38 @@ public class SectionedResponseFormatTest
     assertFalse(response.getAmbiguous());
     assertNull(response.getLocation());
     assertNull(response.getMapStatement());
+  }
+
+  @Test
+  public void testParseBareQueryWithoutHeadersIsALeakedToolCall()
+  {
+    // As seen in an eval run (capability/land-use): the map statement, with
+    // literal \n escapes, as the whole reply.
+    assertThrows(LeakedToolCallException.class, () -> parse("PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\\nSELECT DISTINCT ?uri ?wkt\\nFROM <GRAPH>\\nWHERE {\\n  ?uri rdf:type obj:LandParcel .\\n}"));
+  }
+
+  @Test
+  public void testParseRequestedQueryInTheAnswer()
+  {
+    // "What's the SPARQL query for that?": a query is a valid answer when it
+    // comes in the ANSWER section.
+    PromptResponse response = parse("""
+        ### ANSWER
+        ```sparql
+        SELECT (COUNT(DISTINCT ?structure) AS ?count)
+        FROM <GRAPH>
+        WHERE { ?scenario obj:HasFloodRisk ?structure . }
+        ```
+        ### AMBIGUOUS
+        false
+        ### LOCATION
+        none
+        ### MAP_STATEMENT
+        none
+        """);
+
+    assertTrue(response.getText().contains("SELECT (COUNT(DISTINCT ?structure) AS ?count)"), response.getText());
+    assertFalse(response.getAmbiguous());
   }
 
   @Test
