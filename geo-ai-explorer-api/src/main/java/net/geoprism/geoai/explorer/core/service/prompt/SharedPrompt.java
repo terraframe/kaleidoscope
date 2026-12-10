@@ -41,32 +41,30 @@ public class SharedPrompt
     =
     Aggregation functions must always restrict the values to their distinct subject
     =
-    // Incorrect
-    PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> 
-    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-    PREFIX obj: <%1$s>
-    
-    SELECT (SUM(?pop2pmu65) as ?totalPopulation) 
-    FROM <%2$s>
-    WHERE {
-      ?structure obj:GeoObject-code "1443" .
-      ?structure obj:Structure-pop2pmu65 ?pop2pmu65 . 
-    } 
-    
+    Aggregate over an inner SELECT DISTINCT with one row per subject (such as ?structure):
+    - Always project the subject and the GROUP BY variables. Never DISTINCT on the value alone (SELECT DISTINCT ?scenarioCode ?pop): equal values of different structures collapse.
+    - Give each attribute its own variable with OPTIONAL and COALESCE(..., 0). Never UNION two attributes into one variable: equal values collapse.
+    - A total of 0, or no rows, for an area or scenario that has structures means the query is wrong. Fix it and run it again; never report it as the answer.
+
     // Correct
     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> 
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
     PREFIX obj: <%1$s>
     
-    SELECT (SUM(?pop2pmu65) as ?totalPopulation) 
+    SELECT ?scenarioCode (SUM(?u65 + ?o65) AS ?totalPopulation)
     FROM <%2$s>
     WHERE {
-      SELECT DISTINCT ?structure ?pop2pmu65
-      WHERE {      
-        ?structure obj:GeoObject-code "1443" .
-        ?structure obj:Structure-pop2pmu65 ?pop2pmu65 . 
+      SELECT DISTINCT ?scenarioCode ?structure (COALESCE(?u, 0) AS ?u65) (COALESCE(?o, 0) AS ?o65)
+      WHERE {
+        ?scenario rdf:type obj:FloodScenario .
+        ?scenario obj:GeoObject-code ?scenarioCode .
+        ?scenario obj:HasFloodRisk ?structure .
+        ?structure rdf:type obj:Structure .
+        OPTIONAL { ?structure obj:Structure-pop2pmu65 ?u . }
+        OPTIONAL { ?structure obj:Structure-pop2pmo65 ?o . }
       }
     }
+    GROUP BY ?scenarioCode
         """;
   }
 

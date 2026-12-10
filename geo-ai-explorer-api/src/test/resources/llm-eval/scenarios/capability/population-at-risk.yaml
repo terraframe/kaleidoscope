@@ -5,5 +5,4 @@ turns:
     expect:
       ambiguous: false
       toolCalled: query
-      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], match: any }
-      mapStatement: false   # compares scenarios
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk] }

@@ -35,4 +35,4 @@ turns:
   - user: How many people are affected by flood scenarios? Compare that to the total people in the study area.
     expect:
       toolCalled: query
-      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], match: any }
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk] }

@@ -1,6 +1,6 @@
 # People in structures at flood risk in each scenario, day and night.
-# A scenario's flood risk is on land parcels (obj:HasFloodRisk); a structure
-# is at risk when it is located in one of them.
+# Structures at risk are linked directly to the scenario (obj:HasFloodRisk),
+# not found through land parcels, which overstates the result.
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX obj: <https://spn.geoprism.net#>
@@ -18,10 +18,8 @@ WHERE {
     ?scenario rdf:type obj:FloodScenario ;
               obj:GeoObject-code ?scenarioCode ;
               rdfs:label ?scenarioLabel ;
-              obj:HasFloodRisk ?parcel .
-    ?parcel rdf:type obj:LandParcel .
-    ?structure obj:LocatedIn ?parcel ;
-               rdf:type obj:Structure .
+              obj:HasFloodRisk ?structure .
+    ?structure rdf:type obj:Structure .
     OPTIONAL { ?structure obj:Structure-pop2pmu65 ?pmu0 }
     OPTIONAL { ?structure obj:Structure-pop2pmo65 ?pmo0 }
     OPTIONAL { ?structure obj:Structure-pop2amu65 ?amu0 }

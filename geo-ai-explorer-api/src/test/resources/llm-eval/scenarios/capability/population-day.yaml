@@ -1,6 +1,6 @@
 description: >
   Daytime population of the study area. The prompt tells the agent to assume
-  daytime; it may give the under-65 figure or the full daytime total.
+  daytime and to give the full total (under 65 plus over 65).
 tags: [capability, single-turn, population]
 turns:
   - user: How many people are in study area 1?
@@ -8,4 +8,4 @@ turns:
       ambiguous: false
       toolCalled: query
       sparqlValid: true
-      numbers: { ref: population-by-category, columns: [dayUnder65, dayTotal], match: any }
+      numbers: { ref: population-by-category, columns: [dayTotal] }

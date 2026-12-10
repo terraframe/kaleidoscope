@@ -15,7 +15,7 @@ public class SpnMetadataService
         A CSV list of (type, description) pairs. This is the full list of rdf:type within the database.
         
         obj:ConstructedAsset, List of different constructed asset types. A lookup which provides additional classification information about Structures.  For instance, if a Structure is a Building versus a Dam
-        obj:OccupanyType, List of different occupancy types. A lookup which provides additional occupany information about Structures.  The rdfs:label can include data about the number of rooms and if a structure does or does not have a basement.
+        obj:OccupancyType, NSI occupancy type concepts used to classify structures. These are not locations and have no geometry.
             
         =
         Spatial Types
@@ -36,6 +36,7 @@ public class SpnMetadataService
         obj:ProjectReach, List of channel reaches in the project
         obj:ProjectArea, List of different project areas. Users may refer to these as "study areas". "Study area N" means the ProjectArea whose GeoObject-code is "N" (for example, "study area 1" is the ProjectArea with code "1"): query it by its code directly, without the name resolution tool.
         obj:Structure, List of structures
+        obj:Levee, Contains levee data
             """;
   }
 
@@ -54,6 +55,7 @@ public class SpnMetadataService
 
         (obj:FloodScenario)->[obj:HasFloodRisk]->(obj:Road)
         (obj:FloodScenario)->[obj:HasFloodRisk]->(obj:LandParcel)
+        (obj:FloodScenario)->[obj:HasFloodRisk]->(obj:Structure)
 
         (obj:FloodScenario)->[obj:HasMitigation]->(obj:ComboPlanBridge)
         (obj:FloodScenario)->[obj:HasMitigation]->(obj:ComboPlanFloodwall)
@@ -61,6 +63,9 @@ public class SpnMetadataService
         (obj:FloodScenario)->[obj:HasMitigation]->(obj:ComboPlanChannelFtprnt)
         (obj:FloodScenario)->[obj:HasMitigation]->(obj:ComboPlanPropGravel)
         (obj:FloodScenario)->[obj:HasMitigation]->(obj:ComboPlanPropRiprap)
+
+        (obj:FloodScenario)->[obj:HasLevee]->(obj:Levee)
+        (obj:ProjectArea)->[obj:HasLevee]->(obj:Levee)
 
         (obj:ComboPlanBridge)->[obj:LocatedIn]->(obj:ProjectArea)
         (obj:ComboPlanFloodwall)->[obj:LocatedIn]->(obj:ProjectArea)
@@ -73,6 +78,9 @@ public class SpnMetadataService
         (obj:Lake)->[obj:LocatedIn]->(obj:ProjectArea)
         (obj:Structure)->[obj:LocatedIn]->(obj:ProjectArea)
         (obj:Structure)->[obj:LocatedIn]->(obj:LandParcel)
+
+        (obj:Structure)->[obj:Structure-occupancyType]->(obj:OccupancyType)
+        (obj:OccupancyType)->[obj:OccupancyTypeNarrower]->(obj:OccupancyType)
 
         The obj:FlowsInto edge can be used bi-directionally with any of the following types as a source or target:
         obj:Creek, obj:Lake, obj:ProjectReach.
@@ -114,7 +122,7 @@ public class SpnMetadataService
         obj:GeoObject-code - A string literal, defines the code of the GeoObject. Code is the uniqueness constraint for this dataset.
         obj:GeoObject-uid - A generated, unique UUID for the object. Should not be shown to the end user as it does not contain much significance. Use code instead.
         obj:GeoObject-dataSource - A uri reference to the object's origin DataSource. May be used in combination with DataSource and SourceAuthority joins to show provenance information.
-        obj:GeoObject-classification, A uri reference to the GeoObjects more specific type.  Currently Structures are the only objects with a classification
+        obj:GeoObject-classification, A uri reference to the GeoObjects more specific type (an obj:ConstructedAsset).  Currently Structures are the only objects with a classification
 
         The following types contain domain specific attribution, where the type is listed first and an iri for the predicate which links to the literal is listed second, and then a description of the attribute is listed third.
 
@@ -123,6 +131,8 @@ public class SpnMetadataService
         obj:LandParcel, obj:LandParcel-lotAcres, Number. Specifies the total acres of the parcel
         obj:Structure, obj:Structure-valStruct, Number. Value of the physical structure
         obj:Structure, obj:Structure-valContents, Number. Value of the contents inside of the structure
+        obj:Structure, obj:Structure-structureType, String literal. Damage category of the structure: RES (residential), COM (commercial), IND (industrial) or PUB (public). Use it when the user asks for results by type of structure; use occupancy type for specific uses such as homes, schools or hospitals.
+        obj:Structure, obj:Structure-occupancyType, IRI of an obj:OccupancyType concept. The NSI occupancy type of the structure, such as single-family home, retail or school. See the Occupancy Type section below.
 
         Additionally, there are four population metrics you can use to answer questions about the population:
 
@@ -131,10 +141,8 @@ public class SpnMetadataService
         obj:Structure, obj:Structure-pop2pmu65, Number. Population during the day for the structure of people under the age of 65
         obj:Structure, obj:Structure-pop2pmo65, Number. Population during the day for the structure of people over the age of 65
         
-        The population at night and during the day are mutually exclusive and cannot be aggregated together.  Unless the user specifically asks for the population at night assume they are asking questions about the population during the day.
-        
-        Finally, Structure has occupany type information
-        obj:Structure, obj:Structure-occupancyType, A uri reference to the Structures occupany type.        
+        The population at night and during the day are mutually exclusive and cannot be aggregated together.  Unless the user specifically asks for the population at night assume they are asking questions about the population during the day. A population is the sum of its under and over 65 values unless the user asks about one age group.
+
             """;
   }
 }

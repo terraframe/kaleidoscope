@@ -5,7 +5,7 @@ turns:
     expect:
       ambiguous: false
       toolCalled: query
-      numbers: { ref: population-by-category, columns: [dayTotal, nightTotal, dayUnder65, nightUnder65], match: any }
+      numbers: { ref: population-by-category, columns: [dayTotal, nightTotal] }
   - user: Forget that. What is the most common land use?
     expect:
       ambiguous: false
@@ -20,4 +20,4 @@ turns:
     expect:
       ambiguous: false
       toolCalled: query
-      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], where: { scenarioCode: "2" }, match: any }
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk], where: { scenarioCode: "2" } }

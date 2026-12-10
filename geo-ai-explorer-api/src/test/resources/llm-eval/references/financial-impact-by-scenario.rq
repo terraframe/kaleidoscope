@@ -14,10 +14,8 @@ WHERE {
     ?scenario rdf:type obj:FloodScenario ;
               obj:GeoObject-code ?scenarioCode ;
               rdfs:label ?scenarioLabel ;
-              obj:HasFloodRisk ?parcel .
-    ?parcel rdf:type obj:LandParcel .
-    ?structure obj:LocatedIn ?parcel ;
-               rdf:type obj:Structure .
+              obj:HasFloodRisk ?structure .
+    ?structure rdf:type obj:Structure .
     OPTIONAL { ?structure obj:Structure-valStruct ?s0 }
     OPTIONAL { ?structure obj:Structure-valContents ?c0 }
   }

@@ -14,7 +14,7 @@ turns:
   - user: How many people are in the study area?
     expect:
       toolCalled: query
-      numbers: { ref: population-by-category, columns: [dayUnder65, dayTotal], match: any }
+      numbers: { ref: population-by-category, columns: [dayTotal] }
   - user: How did you determine those numbers?
   - user: Are there population numbers other than day time numbers?
     expect:
@@ -26,5 +26,5 @@ turns:
   - user: How many people are affected by flood scenarios? Compare that to the total people in the study area.
     expect:
       toolCalled: query
-      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk, dayUnder65AtRisk], match: any }
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk] }
       judge: Gives the number of people at risk for each flood scenario and compares it with the total population of the study area.

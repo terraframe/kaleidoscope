@@ -52,7 +52,7 @@ public class SpnChatPromptService extends ChatPromptService
   @Override
   protected String schemaAddendum()
   {
-    return """
+    return joinComponents("""
         =
         Flood Scenario
         =
@@ -68,12 +68,15 @@ public class SpnChatPromptService extends ChatPromptService
 
         (obj:FloodScenario) -> [obj:HasFloodRisk] -> ...
 
-        Answering questions about flooded structures, for example, might require traversing multiple edges, i.e.
-        FloodScenario -> HasFloodRisk -> LandParcel
-        Structure -> LocatedIn -> LandParcel
+        Structures at flood risk are linked directly to the scenario:
+        FloodScenario -> HasFloodRisk -> Structure
+
+        Always use this direct relationship for questions about structures, buildings, homes, people (population) or the value of structures or contents at flood risk. Never find structures at risk through land parcels (FloodScenario -> HasFloodRisk -> LandParcel <- LocatedIn <- Structure). A parcel is at risk when any part of it touches the flood extent, so that path also counts structures that are outside the flood and overstates the results.
+
+        Use FloodScenario -> HasFloodRisk -> LandParcel only for questions about the land parcels themselves, such as the number, acreage or land use of parcels at risk.
 
         If the user asks about what Inundation scenarios are available, query obj:FloodScenario and return the results.
-              """;
+              """, SharedPrompt.spnOccupancyTypes());
   }
 
   @Override
@@ -82,6 +85,8 @@ public class SpnChatPromptService extends ChatPromptService
     List<String> examples = super.buildExamples();
 
     examples.add(peopleInProjectArea());
+    examples.add(singleFamilyHomesAtFloodRisk());
+    examples.add(structuresByOccupancyType());
     examples.add(mapStatementExample());
 
     return examples;
@@ -136,7 +141,56 @@ public class SpnChatPromptService extends ChatPromptService
           }
         }
 
-        Likewise, for "How many people are in the project area with a code of "1"?" the mapStatement returns the obj:Structure objects whose obj:Structure-pop2pmu65 values were summed, selecting that value as ?population.
+        Likewise, for "How many people are in the project area with a code of "1"?" the mapStatement returns the obj:Structure objects whose populations were summed, selecting both pop2pm values.
+        """;
+  }
+
+  protected String singleFamilyHomesAtFloodRisk()
+  {
+    return """
+        =
+        How many single-family homes are at flood risk in the no mitigation scenario?
+        =
+
+        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        PREFIX obj: <%1$s>
+
+        SELECT (COUNT(DISTINCT ?structure) as ?totalHomes)
+        FROM <%2$s>
+        WHERE {
+          ?scenario rdf:type obj:FloodScenario .
+          ?scenario obj:GeoObject-code "1" .
+          ?scenario obj:HasFloodRisk ?structure .
+          ?structure rdf:type obj:Structure .
+          ?structure obj:Structure-occupancyType ?occupancyType .
+          obj:OccupancyType-RES1 obj:OccupancyTypeNarrower* ?occupancyType .
+        }
+        """;
+  }
+
+  protected String structuresByOccupancyType()
+  {
+    return """
+        =
+        What kinds of buildings are in the project area with a code of "1"?
+        =
+
+        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        PREFIX obj: <%1$s>
+
+        SELECT ?occupancyTypeLabel (COUNT(DISTINCT ?structure) as ?totalStructures)
+        FROM <%2$s>
+        WHERE {
+          ?projectArea rdf:type obj:ProjectArea .
+          ?projectArea obj:GeoObject-code "1" .
+          ?structure obj:LocatedIn ?projectArea .
+          ?structure rdf:type obj:Structure .
+          ?structure obj:Structure-occupancyType ?occupancyType .
+          ?occupancyType rdfs:label ?occupancyTypeLabel .
+        }
+        GROUP BY ?occupancyTypeLabel
+        ORDER BY DESC(?totalStructures)
         """;
   }
 
@@ -151,15 +205,16 @@ public class SpnChatPromptService extends ChatPromptService
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
         PREFIX obj: <%1$s>
 
-        SELECT (SUM(?pop2pmu65) as ?totalPopulation)
+        SELECT (SUM(?under65 + ?over65) as ?totalPopulation)
         FROM <%2$s>
         WHERE {
-          SELECT DISTINCT ?structure ?pop2pmu65
+          SELECT DISTINCT ?structure (COALESCE(?u, 0) AS ?under65) (COALESCE(?o, 0) AS ?over65)
           WHERE {
             ?projectArea rdf:type obj:ProjectArea .
             ?projectArea obj:GeoObject-code "1" .
             ?structure obj:LocatedIn ?projectArea .
-            ?structure obj:Structure-pop2pmu65 ?pop2pmu65 .
+            OPTIONAL { ?structure obj:Structure-pop2pmu65 ?u . }
+            OPTIONAL { ?structure obj:Structure-pop2pmo65 ?o . }
           }
         }
         """;

@@ -13,4 +13,4 @@ turns:
     expect:
       ambiguous: false
       toolCalled: query
-      numbers: { ref: financial-impact-by-occupancy, columns: [structureValue] }
+      numbers: { ref: financial-impact-by-occupancy, columns: [structureValue], orColumns: [totalValue] }

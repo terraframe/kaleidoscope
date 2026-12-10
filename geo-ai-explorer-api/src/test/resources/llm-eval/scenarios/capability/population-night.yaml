@@ -6,4 +6,4 @@ turns:
       ambiguous: false
       toolCalled: query
       sparqlValid: true
-      numbers: { ref: population-by-category, columns: [nightUnder65, nightTotal], match: any }
+      numbers: { ref: population-by-category, columns: [nightTotal] }

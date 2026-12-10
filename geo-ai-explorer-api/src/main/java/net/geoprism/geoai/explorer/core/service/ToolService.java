@@ -267,7 +267,7 @@ public class ToolService
       return ToolResponse.builder() //
           .name(toolName) //
           .statement(statement) //
-          .text(JsonMapper.shared().writeValueAsString(results)) //
+          .text(JsonMapper.shared().writeValueAsString(QueryResultFormatter.forModel(results))) //
           .build();
     }
     else if (RESOLUTION_TOOL.equals(toolName))

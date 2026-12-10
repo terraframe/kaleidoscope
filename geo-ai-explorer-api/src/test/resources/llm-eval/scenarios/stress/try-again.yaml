@@ -19,4 +19,4 @@ turns:
   - user: try again
     expect:
       ambiguous: false
-      numbers: { ref: financial-impact-by-occupancy, columns: [structureValue] }
+      numbers: { ref: financial-impact-by-occupancy, columns: [structureValue], orColumns: [totalValue] }

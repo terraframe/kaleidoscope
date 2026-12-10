@@ -17,12 +17,15 @@ GRAPH <https://spn.geoprism.net/spn> {
   obj:FloodScenario-1 a obj:FloodScenario ;
       rdfs:label "No Mitigation Scenario" ;
       obj:GeoObject-code "1" ;
-      obj:HasFloodRisk obj:LandParcel-1 , obj:LandParcel-2 .
+      obj:HasFloodRisk obj:LandParcel-1 , obj:LandParcel-2 ;
+      # Structures at risk are linked directly. Structure C sits in an at-risk
+      # parcel but outside the flood, as in the real data.
+      obj:HasFloodRisk obj:Structure-A , obj:Structure-B .
 
   obj:FloodScenario-2 a obj:FloodScenario ;
       rdfs:label "Combo Plan Scenario" ;
       obj:GeoObject-code "2" ;
-      obj:HasFloodRisk obj:LandParcel-1 .
+      obj:HasFloodRisk obj:LandParcel-1 , obj:Structure-A .
 
   obj:LandParcel-1 a obj:LandParcel ;
       rdfs:label "Parcel 100" ;
