@@ -7,3 +7,4 @@ turns:
       toolCalled: query
       sparqlValid: true
       numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
+      mapStatement: true

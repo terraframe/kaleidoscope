@@ -1,0 +1,11 @@
+description: >
+  A question that compares two results. The answer is the difference between
+  the scenarios, not a set of locations, so it must not come with a map
+  statement.
+tags: [capability, single-turn]
+turns:
+  - user: Which flood scenario puts fewer structures at risk, and by how much?
+    expect:
+      ambiguous: false
+      toolCalled: query
+      mapStatement: false

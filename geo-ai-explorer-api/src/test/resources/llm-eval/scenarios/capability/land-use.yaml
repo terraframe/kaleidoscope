@@ -5,3 +5,4 @@ turns:
     expect:
       toolCalled: query
       numbers: { ref: land-use-counts, limit: 1, columns: [parcelCount], textColumns: [landUse] }
+      mapStatement: true

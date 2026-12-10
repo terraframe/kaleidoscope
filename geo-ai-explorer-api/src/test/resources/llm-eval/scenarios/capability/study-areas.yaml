@@ -5,3 +5,4 @@ turns:
     expect:
       toolCalled: query
       numbers: { ref: study-areas, textColumns: [label] }
+      mapStatement: true

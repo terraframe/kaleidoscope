@@ -118,7 +118,7 @@ public class SectionedResponseFormat implements ResponseFormat
 
         - AMBIGUOUS: true only when the name resolution tool returned more than one plausible match (see the name_resolution rules) and you are asking the user to choose between them. Otherwise false.
         - LOCATION: the name of the ambiguous location. Required when AMBIGUOUS is true. Write none otherwise.
-        - MAP_STATEMENT: the mapStatement described in the 'Map Statement' section. Required when your answer was produced using location information, the result is not ambiguous, and the question does not compare or contrast several things. Write none otherwise.
+        - MAP_STATEMENT: the mapStatement described in the 'Map Statement' section. Required when your answer lists, describes or was computed from locations and the result is not ambiguous. Write none otherwise, or for a question that compares or contrasts results (see the 'Map Statement' section).
         - Write nothing before ### ANSWER and nothing after the MAP_STATEMENT section.""";
   }
 

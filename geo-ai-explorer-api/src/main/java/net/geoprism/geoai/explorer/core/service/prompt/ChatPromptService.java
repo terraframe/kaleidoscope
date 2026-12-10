@@ -171,7 +171,9 @@ public class ChatPromptService
         Map Statement (visual audit)
         =
 
-        If the question was not a compare and contrast question and your answer was produced using spatial data, you MUST also provide a mapStatement: a SPARQL SELECT statement which will allow the end user to audit your results visually on a map, by querying the lowest-level objects your answer is based on. The user may save your answer as a fact, and the mapStatement is how they verify where that fact came from.
+        If your answer lists, describes or was computed from locations, you MUST also provide a mapStatement: a SPARQL SELECT statement which will allow the end user to audit your results visually on a map, by querying the lowest-level objects your answer is based on. The user may save your answer as a fact, and the mapStatement is how they verify where that fact came from.
+
+        A count or total of locations was computed from them and needs one too. This includes lists of locations that this prompt already names (return them even if you ran no query, for example the available scenarios or areas) and answers broken down by group, such as "in each scenario" (return the objects of every group and select the grouping variable, such as ?scenarioCode). The only exception is a question that compares or contrasts results, where the answer is a difference or a choice between them ("A versus B", "the difference between", "which is better", "which has fewer and by how much"): give no mapStatement.
 
         You do NOT execute the mapStatement with the query tool. A separate system runs it and draws the results on a map.
 

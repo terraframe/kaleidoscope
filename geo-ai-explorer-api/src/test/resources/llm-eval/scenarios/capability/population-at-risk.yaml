@@ -6,3 +6,4 @@ turns:
       ambiguous: false
       toolCalled: query
       numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk] }
+      mapStatement: true

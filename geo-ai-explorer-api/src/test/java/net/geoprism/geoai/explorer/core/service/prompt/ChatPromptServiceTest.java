@@ -30,7 +30,7 @@ public class ChatPromptServiceTest
    */
   // Includes the NSI occupancy type taxonomy (SharedPrompt.spnOccupancyTypes),
   // about 4,500 chars of it.
-  private static final int SPN_CHAT_PROMPT_BUDGET          = 30_500;
+  private static final int SPN_CHAT_PROMPT_BUDGET          = 31_000;
 
   private static final int KALEIDOSCOPE_CHAT_PROMPT_BUDGET = 28_500;
 

@@ -9,6 +9,7 @@ turns:
       ambiguous: false
       toolCalled: query
       numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
+      mapStatement: true
   - user: break the financial impact down by type of structure
     expect:
       ambiguous: false

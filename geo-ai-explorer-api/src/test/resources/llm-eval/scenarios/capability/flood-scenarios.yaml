@@ -4,3 +4,4 @@ turns:
   - user: What flood scenarios are available?
     expect:
       mentions: ["no mitigation", "combo plan"]
+      mapStatement: true

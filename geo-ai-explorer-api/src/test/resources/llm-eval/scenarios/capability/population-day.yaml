@@ -9,3 +9,4 @@ turns:
       toolCalled: query
       sparqlValid: true
       numbers: { ref: population-by-category, columns: [dayTotal] }
+      mapStatement: true
