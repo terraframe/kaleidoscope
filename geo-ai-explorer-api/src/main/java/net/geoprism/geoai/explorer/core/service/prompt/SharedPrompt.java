@@ -43,7 +43,7 @@ public class SharedPrompt
     =
     Aggregate over an inner SELECT DISTINCT with one row per subject (such as ?structure):
     - Always project the subject and the GROUP BY variables. Never DISTINCT on the value alone (SELECT DISTINCT ?scenarioCode ?pop): equal values of different structures collapse.
-    - Give each attribute its own variable with OPTIONAL and COALESCE(..., 0). Never UNION two attributes into one variable: equal values collapse.
+    - Give each attribute its own variable with OPTIONAL and COALESCE(..., 0), into a new variable: (COALESCE(?u, 0) AS ?u65), never AS ?u. Never UNION two attributes into one variable: equal values collapse.
     - A total of 0, or no rows, for an area or scenario that has structures means the query is wrong. Fix it and run it again; never report it as the answer.
 
     // Correct

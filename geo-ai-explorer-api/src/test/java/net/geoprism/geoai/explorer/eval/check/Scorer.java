@@ -23,6 +23,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import net.geoprism.geoai.explorer.core.service.ToolService;
+import net.geoprism.geoai.explorer.core.service.UngroundedNumbersException;
 import net.geoprism.geoai.explorer.core.service.format.SectionedResponseFormat;
 import net.geoprism.geoai.explorer.eval.EvalSettings;
 import net.geoprism.geoai.explorer.eval.record.Transcript.AttemptRecord;
@@ -132,6 +133,7 @@ public class Scorer
     specific.put("format-valid", "format-invalid");
     specific.put("tool-rounds", "tool-round-limit");
     specific.put("no-handle-leak", "handle-leak");
+    specific.put("grounded-numbers", "ungrounded-numbers");
 
     for (Map.Entry<String, String> entry : specific.entrySet())
     {
@@ -263,6 +265,10 @@ public class Scorer
 
     checks.add(failedTools.isEmpty() ? CheckResult.of("tool-errors", PROTOCOL, PASS, null) : CheckResult.of("tool-errors", PROTOCOL, WARN, failedTools.size() + " tool call(s) failed: " + failedTools.stream().map(t -> t.getName() + ": " + abbreviate(t.getResultText(), 160)).collect(Collectors.joining("; "))));
 
+    // grounded-numbers: an answer given without any tool whose numbers come
+    // from nowhere (BedrockService rejects it, and ChatService retries)
+    checks.add(retryAware("grounded-numbers", turn, earlier, Scorer::isUngroundedAttempt, "Answered without running a tool, with numbers that have no source"));
+
     // first-attempt: retries hide failures from users, so record them
     if (attempts.size() > 1)
     {
@@ -310,6 +316,11 @@ public class Scorer
     }
 
     return CheckResult.of(name, PROTOCOL, PASS, null);
+  }
+
+  static boolean isUngroundedAttempt(AttemptRecord attempt)
+  {
+    return attempt.getError() != null && UngroundedNumbersException.class.getName().equals(attempt.getError().getType());
   }
 
   static boolean isLeakedAttempt(AttemptRecord attempt)

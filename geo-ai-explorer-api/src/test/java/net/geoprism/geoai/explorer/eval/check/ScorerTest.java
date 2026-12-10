@@ -12,6 +12,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
+import net.geoprism.geoai.explorer.core.service.UngroundedNumbersException;
 import net.geoprism.geoai.explorer.eval.data.FixtureDataset;
 import net.geoprism.geoai.explorer.eval.data.FixtureGraphQueryServiceTest;
 import net.geoprism.geoai.explorer.eval.record.Transcript.AttemptRecord;
@@ -207,6 +208,33 @@ public class ScorerTest
 
     assertTrue(turn.isPassed(), () -> failures(turn));
     assertEquals(CheckStatus.WARN, check(turn, "first-attempt").getStatus());
+  }
+
+  @Test
+  public void ungroundedNumbersAreReported()
+  {
+    UngroundedNumbersException ungrounded = new UngroundedNumbersException("$312,874,532.40", List.of("312,874,532.40"));
+
+    // Rejected, then answered on the retry: flaky, not failed
+    TurnRecord retried = answered("There are 3,668 people.");
+    AttemptRecord rejected = new AttemptRecord();
+    rejected.setNumber(1);
+    rejected.setError(ErrorRecord.of(ungrounded));
+    retried.getAttempts().add(0, rejected);
+    retried.getAttempts().get(1).setNumber(2);
+
+    scorer.score(Expectation.NONE, retried);
+
+    assertTrue(retried.isPassed(), () -> failures(retried));
+    assertEquals(CheckStatus.WARN, check(retried, "grounded-numbers").getStatus());
+
+    // Rejected on every attempt: the user got an error
+    TurnRecord failed = failedWithFinalText("### ANSWER\n$312,874,532.40", ungrounded);
+
+    scorer.score(Expectation.NONE, failed);
+
+    assertEquals(CheckStatus.FAIL, check(failed, "grounded-numbers").getStatus());
+    assertEquals("ungrounded-numbers", Scorer.failureType(failed));
   }
 
   @Test

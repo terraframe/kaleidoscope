@@ -245,7 +245,40 @@ public class BedrockService
         .filter(s -> StringUtils.isNotBlank(s))
         .toList());
 
+    checkNumbersAreGrounded(message.getContent(), history, inputText, result.toolResponses());
+
     return message;
+  }
+
+  /**
+   * An answer given without running any tool can only restate numbers it was
+   * given (by the conversation, the question or the prompt), or combine those
+   * of the conversation. Throws when it
+   * holds one from nowhere, so that ChatService retries the turn instead of
+   * showing invented figures. A turn that ran a tool is not checked: its
+   * answer may be derived from the tool's output.
+   */
+  private void checkNumbersAreGrounded(String content, List<HistoryMessage> history, String inputText, List<ToolResponse> toolResponses)
+  {
+    if (!toolResponses.isEmpty())
+    {
+      return;
+    }
+
+    List<String> conversation = new ArrayList<>();
+    conversation.add(inputText);
+
+    if (history != null)
+    {
+      history.stream().filter(m -> m != null).forEach(m -> conversation.add(m.getContent()));
+    }
+
+    List<String> ungrounded = UngroundedNumbers.find(content, conversation, List.of(chatPromptService.getPrompt()));
+
+    if (!ungrounded.isEmpty())
+    {
+      throw new UngroundedNumbersException(content, ungrounded);
+    }
   }
 
   public String report(String sessionId, SectionData selection) throws InterruptedException, ExecutionException, TimeoutException

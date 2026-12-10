@@ -52,6 +52,8 @@ public class ChatService
 
   private static final Logger log = LoggerFactory.getLogger(ChatService.class);
 
+  static final String         UNGROUNDED_NUMBERS_NOTE = "(Note from the system: your previous answer was flagged as having made-up numbers and was thus rejected. Remember that all your answers, especially numbers, must be grounded in concrete data.)";
+
   @Autowired
   private BedrockService      bedrock;
 
@@ -72,6 +74,10 @@ public class ChatService
           {
             log.warn("Chat prompt attempt {} returned a tool call as text instead of an answer. Retrying. Reply: {}", event.getAttemptCount(), abbreviate(leaked.getContent()));
           }
+          else if (failure instanceof UngroundedNumbersException ungrounded)
+          {
+            log.warn("Chat prompt attempt {} answered without running a tool, with numbers that have no source {}. Retrying. Reply: {}", event.getAttemptCount(), ungrounded.getNumbers(), abbreviate(ungrounded.getContent()));
+          }
           else
           {
             log.warn("Chat prompt attempt {} failed with exception.", event.getAttemptCount(), failure);
@@ -81,8 +87,8 @@ public class ChatService
 
     try
     {
-      return Failsafe.with(retryPolicy).get(() -> {
-        Message message = this.bedrock.prompt(sessionId, history, inputText);
+      return Failsafe.with(retryPolicy).get(context -> {
+        Message message = this.bedrock.prompt(sessionId, history, retryInput(inputText, context.getLastException()));
 
         if (isUnableToAssistResponse(message))
         {
@@ -109,12 +115,34 @@ public class ChatService
 
       throw new GenericRestException("The chat agent was unable to generate a response. Please try sending your message again.", e);
     }
+    catch (UngroundedNumbersException e)
+    {
+      log.error("Chat agent answered with numbers that have no source after retries: {}", e.getNumbers());
+
+      throw new GenericRestException("The chat agent was unable to generate a response. Please try sending your message again.", e);
+    }
     catch (Exception e)
     {
       log.error("Error invoking a remote service after retries: ", e);
 
       throw new GenericRestException("The chat agent was unable to generate a response. If your chat history is not relevant to the current request, you can try clearing your chat history and sending your message again.", e);
     }
+  }
+
+  /**
+   * The user's message for the next attempt. An answer with invented numbers
+   * tends to come back the same when the turn is simply sent again, so the
+   * retry tells the model why the last one was rejected. The note is only sent
+   * to the model: the history keeps the user's own message.
+   */
+  static String retryInput(String inputText, Throwable lastFailure)
+  {
+    if (lastFailure instanceof UngroundedNumbersException)
+    {
+      return inputText + "\n\n" + UNGROUNDED_NUMBERS_NOTE;
+    }
+
+    return inputText;
   }
 
   public Message assistant(String sessionId, List<HistoryMessage> history, String inputText)

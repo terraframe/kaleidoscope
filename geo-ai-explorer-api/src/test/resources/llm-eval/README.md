@@ -217,6 +217,7 @@ A run passes when every turn passes.
 | `no-reasoning-leak` | | The parser dropped reasoning written before the `ANSWER` section (the user doesn't see it) |
 | `no-handle-leak` | The answer still contains a `loc:N` handle | |
 | `tool-rounds` | The 10-round tool limit was hit | An earlier attempt hit it |
+| `grounded-numbers` | Every attempt answered without running any tool, with numbers that come from nowhere (not the conversation, the question or the prompt) | An earlier attempt was rejected for it |
 | `tool-errors` | | A tool call failed (the model may recover) |
 | `first-attempt` | | It succeeded only after a ChatService retry ("flaky") |
 | `no-refusal` | The answer says it is unable to assist | |
