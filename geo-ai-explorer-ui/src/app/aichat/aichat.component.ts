@@ -123,6 +123,10 @@ export class AichatComponent {
   private readonly SIDEBAR_WIDTH_STORAGE_KEY = 'aichat.sidebarWidth.v1';
   private readonly minSidebarWidthPx = 280;
   private readonly maxSidebarWidthPx = 520;
+  private readonly REPORT_CHAT_WIDTH_STORAGE_KEY = 'aichat.reportChatWidth.v1';
+  private readonly minReportChatWidthPx = 340;
+  /** Space the report setup column keeps when the chat column is widened. */
+  private readonly minReportSetupWidthPx = 320;
 
   icon = faEraser;
   edit = faPencil;
@@ -189,6 +193,13 @@ export class AichatComponent {
   public appVersion: string | null = null;
   public appBuildTime: string | null = null;
   private resizingSidebar = false;
+  /**
+   * The width of a report chat's chat column, set by dragging its resize
+   * handle; null keeps the stylesheet's default width.
+   */
+  public reportChatWidthPx: number | null = this.loadReportChatWidth();
+  private resizingReportChat = false;
+  @ViewChild('chatMain') chatMain?: ElementRef<HTMLElement>;
 
   /**
    * Matches the `#/internalLocationInspect/<uri>` links that parseText()
@@ -305,6 +316,51 @@ export class AichatComponent {
 
     this.resizingSidebar = false;
     localStorage.setItem(this.SIDEBAR_WIDTH_STORAGE_KEY, this.sidebarWidthPx.toString());
+  }
+
+  startReportChatResize(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+
+    this.resizingReportChat = true;
+  }
+
+  @HostListener('document:mousemove', ['$event'])
+  onReportChatResize(event: MouseEvent): void {
+    if (!this.resizingReportChat || !this.chatMain) {
+      return;
+    }
+
+    const rect = this.chatMain.nativeElement.getBoundingClientRect();
+    const max = Math.max(this.minReportChatWidthPx, rect.width - this.minReportSetupWidthPx);
+
+    this.reportChatWidthPx = Math.min(max, Math.max(this.minReportChatWidthPx, rect.right - event.clientX));
+  }
+
+  @HostListener('document:mouseup')
+  stopReportChatResize(): void {
+    if (!this.resizingReportChat) {
+      return;
+    }
+
+    this.resizingReportChat = false;
+
+    if (this.reportChatWidthPx != null) {
+      localStorage.setItem(this.REPORT_CHAT_WIDTH_STORAGE_KEY, this.reportChatWidthPx.toString());
+    }
+  }
+
+  /** Double-clicking the handle goes back to the default width. */
+  resetReportChatWidth(): void {
+    this.reportChatWidthPx = null;
+    localStorage.removeItem(this.REPORT_CHAT_WIDTH_STORAGE_KEY);
+  }
+
+  private loadReportChatWidth(): number | null {
+    const raw = localStorage.getItem(this.REPORT_CHAT_WIDTH_STORAGE_KEY);
+    const width = raw == null ? NaN : Number(raw);
+
+    return Number.isFinite(width) ? Math.max(this.minReportChatWidthPx, width) : null;
   }
 
   private loadSidebarWidth(): number {

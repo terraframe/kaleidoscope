@@ -57,7 +57,8 @@
   overflow: hidden;
 }
 
-.sidebar-resize-handle {
+.sidebar-resize-handle,
+.report-chat-resize-handle {
   min-width: 6px;
   background: linear-gradient(90deg, var(--surface-border) 0, var(--surface-border) 1px, transparent 1px), transparent;
   cursor: col-resize;
@@ -65,7 +66,8 @@
   z-index: 2;
 }
 
-.sidebar-resize-handle::after {
+.sidebar-resize-handle::after,
+.report-chat-resize-handle::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -82,12 +84,16 @@
 }
 
 .sidebar-resize-handle:hover,
-.sidebar-resize-handle:active {
+.sidebar-resize-handle:active,
+.report-chat-resize-handle:hover,
+.report-chat-resize-handle:active {
   background: linear-gradient(90deg, #94a3b8 0, #94a3b8 1px, transparent 1px), rgba(15, 23, 42, 0.04);
 }
 
 .sidebar-resize-handle:hover::after,
-.sidebar-resize-handle:active::after {
+.sidebar-resize-handle:active::after,
+.report-chat-resize-handle:hover::after,
+.report-chat-resize-handle:active::after {
   opacity: 1;
 }
 
@@ -1034,12 +1040,11 @@ button {
 
 .chat-main.report-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(340px, 36%, 500px);
+  /* setup | resize handle | chat. The chat's width is set by dragging the
+     handle, otherwise it defaults to the clamp; a dragged width still leaves
+     the setup 320px if the window shrinks afterwards. */
+  grid-template-columns: minmax(0, 1fr) auto min(var(--report-chat-width, clamp(340px, 36%, 500px)), max(340px, calc(100% - 320px)));
   grid-template-rows: minmax(0, 1fr);
-}
-
-.report-layout .chat-column {
-  border-left: 1px solid var(--surface-border);
 }
 
 .chat-column-header {
@@ -1064,8 +1069,11 @@ button {
   }
 
   .report-layout .chat-column {
-    border-left: 0;
     border-top: 1px solid var(--surface-border);
+  }
+
+  .report-chat-resize-handle {
+    display: none;
   }
 
   .chat-column-header {

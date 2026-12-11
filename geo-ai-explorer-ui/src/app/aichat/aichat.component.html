@@ -304,7 +304,12 @@
       <div class="sidebar-resize-handle" title="Resize sidebar" (mousedown)="startSidebarResize($event)"></div>
     }
 
-    <main class="chat-main" [class.report-layout]="isReportChat && !minimized">
+    <main
+      #chatMain
+      class="chat-main"
+      [class.report-layout]="isReportChat && !minimized"
+      [style.--report-chat-width]="reportChatWidthPx != null ? reportChatWidthPx + 'px' : null"
+    >
       @if (!minimized && isReportChat && activeReport; as report) {
         <report-setup
           [report]="report"
@@ -318,6 +323,13 @@
           (exploreForFacts)="exploreForFacts($event)"
           (generate)="generateReport()"
         ></report-setup>
+
+        <div
+          class="report-chat-resize-handle"
+          title="Drag to resize the chat, double-click to reset"
+          (mousedown)="startReportChatResize($event)"
+          (dblclick)="resetReportChatWidth()"
+        ></div>
       }
 
       <div class="chat-column">
