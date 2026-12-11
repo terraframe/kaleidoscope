@@ -28,9 +28,6 @@ import {
   faMagnifyingGlassChart,
   faFileLines,
   faLightbulb,
-  faChevronDown,
-  faChevronRight,
-  faNoteSticky,
 } from '@fortawesome/free-solid-svg-icons';
 
 import { ChatService } from '../service/chat-service.service';
@@ -50,9 +47,7 @@ import { Meta } from '@angular/platform-browser';
 import { GeoObject } from '../models/geoobject.model';
 import { CachedExplorerPages, ExplorerSessionStateService } from '../service/explorer-session-state.service';
 import { ReportService } from '../service/report.service';
-import { ChatType, ReportSection, ReportSelection, ReportTemplate } from '../models/report.model';
-
-import { marked } from 'marked';
+import { ChatType, ReportSelection, ReportTemplate } from '../models/report.model';
 
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -60,6 +55,9 @@ import { DialogModule } from 'primeng/dialog';
 import { AutoCompleteModule } from 'primeng/autocomplete';
 import { FactService } from '../service/fact.service';
 import { ProjectService } from '../service/project.service';
+import { renderMarkdown } from '../util/markdown.util';
+import { ReportSetupComponent } from './report-setup/report-setup.component';
+import { removeFactFromSelection } from './report-setup/report-selection.util';
 
 interface ChatConversation {
   id: string;
@@ -104,6 +102,7 @@ interface RenderedChatMessage extends ChatMessage {
     ConfirmDialogModule,
     DialogModule,
     AutoCompleteModule,
+    ReportSetupComponent,
   ],
   providers: [ConfirmationService, FactService],
   templateUrl: './aichat.component.html',
@@ -140,9 +139,6 @@ export class AichatComponent {
   public explorationChatIcon = faMagnifyingGlassChart;
   public reportChatIcon = faFileLines;
   public factIcon = faLightbulb;
-  public expandIcon = faChevronDown;
-  public sectionCollapsedIcon = faChevronRight;
-  public sectionNotesIcon = faNoteSticky;
 
   private store = inject(Store);
 
@@ -176,11 +172,6 @@ export class AichatComponent {
   public factGroups: FactGroup[] = [];
   public expandedFactId: number | null = null;
 
-  /** The report wizard's "+ New project…" option, and its name box. */
-  readonly NEW_PROJECT = 'new' as const;
-  creatingProject = false;
-  creatingProjectRequest = false;
-  newProjectName = '';
   /** True once the projects have loaded, so an empty list really means none. */
   projectsLoaded = false;
   /** The project Save as Fact defaults to; set when exploring for a report's facts. */
@@ -189,8 +180,6 @@ export class AichatComponent {
   queryFact: Fact | null = null;
   queryVisible = false;
   queryCopied = false;
-  /** Names of the expanded sections in the report's Facts by section step. */
-  public expandedSections = new Set<string>();
   public highlightSavedQueryId: string | null = null;
   public highlightChatMessageId: string | null = null;
   public editingSavedQueryId: string | null = null;
@@ -200,7 +189,6 @@ export class AichatComponent {
   public appVersion: string | null = null;
   public appBuildTime: string | null = null;
   private resizingSidebar = false;
-  private markdownCache = new Map<string, string>();
 
   /**
    * Matches the `#/internalLocationInspect/<uri>` links that parseText()
@@ -367,7 +355,7 @@ export class AichatComponent {
     this.newConversation(true, this.activeConversation?.type ?? 'exploration');
   }
 
-  private saveConversations(): void {
+  saveConversations(): void {
     try {
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.conversations));
 
@@ -444,24 +432,6 @@ export class AichatComponent {
     this.newDefaultConversation();
   }
 
-  private renderMarkdown(text: string | undefined | null): string {
-    const source = text ?? '';
-    const cached = this.markdownCache.get(source);
-
-    if (cached != null) {
-      return cached;
-    }
-
-    const rendered = marked.parse(source, {
-      breaks: true,
-      gfm: true,
-    }) as string;
-
-    this.markdownCache.set(source, rendered);
-
-    return rendered;
-  }
-
   private refreshRenderedMessages(): void {
     const conversation = this.activeConversation;
 
@@ -490,7 +460,7 @@ export class AichatComponent {
 
     return {
       ...message,
-      renderedHtml: message.sender === 'system' ? this.renderMarkdown(parsedText) : parsedText,
+      renderedHtml: message.sender === 'system' ? renderMarkdown(parsedText) : parsedText,
     };
   }
 
@@ -551,7 +521,6 @@ export class AichatComponent {
 
   selectConversation(id: string): void {
     this.activeConversationId = id;
-    this.expandedSections.clear();
     this.activeSidebarTab = 'chat';
     this.refreshRenderedMessages();
     this.saveActiveSidebarTab();
@@ -1117,7 +1086,7 @@ export class AichatComponent {
   }
 
   /*
-   * Report generation chats
+   * Report generation chats (the setup panel is ReportSetupComponent)
    */
 
   get isReportChat(): boolean {
@@ -1126,31 +1095,6 @@ export class AichatComponent {
 
   get activeReport(): ReportSelection | undefined {
     return this.activeConversation?.report;
-  }
-
-  get selectedTemplate(): ReportTemplate | undefined {
-    const templateId = this.activeReport?.templateId;
-
-    return this.templates.find((t) => t.id === templateId);
-  }
-
-  get selectedProject(): Project | undefined {
-    const projectId = this.activeReport?.projectId;
-
-    return projectId == null ? undefined : this.projects.find((p) => p.id === projectId);
-  }
-
-  /** Facts that can be picked for the active report: those in its project. */
-  get availableReportFacts(): Fact[] {
-    const projectId = this.selectedProject?.id;
-
-    return projectId == null ? [] : this.facts.filter((f) => f.projectId === projectId);
-  }
-
-  get selectedFacts(): Fact[] {
-    const ids = this.activeReport?.factIds ?? [];
-
-    return this.facts.filter((f) => f.id != null && ids.includes(f.id));
   }
 
   get messagePlaceholder(): string {
@@ -1173,214 +1117,32 @@ export class AichatComponent {
     };
   }
 
+  /** True when the report has a template and a project that still exists. */
+  private hasTemplateAndProject(report: ReportSelection | undefined): boolean {
+    const projectId = report?.projectId;
+
+    return !!report?.templateId && projectId != null && this.projects.some((p) => p.id === projectId);
+  }
+
   private isReportSetupIncomplete(conversation: ChatConversation | undefined): boolean {
     if (conversation?.type !== 'report') {
       return false;
     }
 
-    const report = conversation.report;
-
-    return !report?.templateId || this.selectedProject == null || conversation.messages.length === 0;
+    return !this.hasTemplateAndProject(conversation.report) || conversation.messages.length === 0;
   }
 
-  selectTemplate(templateId: string): void {
-    const report = this.activeReport;
-
-    if (!report) {
-      return;
-    }
-
-    report.templateId = report.templateId === templateId ? null : templateId;
-
-    // Keep assignments to sections the new template shares by name. Facts in
-    // the other sections stay in the report, unassigned.
-    const sectionNames = new Set(this.selectedTemplate?.sections.map((s) => s.name) ?? []);
-    report.sectionFacts = Object.fromEntries(
-      Object.entries(report.sectionFacts).filter(([name]) => sectionNames.has(name))
-    );
-    // Notes are the user's own writing, so keep them even for sections the
-    // new template doesn't have; switching back brings them back.
-    this.expandedSections.clear();
-
-    this.saveConversations();
-  }
-
-  /** The report wizard's project step shows a name box instead of the dropdown. */
-  get showNewProjectForm(): boolean {
-    return this.creatingProject || (this.projectsLoaded && this.projects.length === 0);
-  }
-
-  onReportProjectSelect(value: number | typeof this.NEW_PROJECT | null): void {
-    if (value === this.NEW_PROJECT) {
-      this.creatingProject = true;
-      this.newProjectName = '';
-    } else {
-      this.selectProject(value);
-    }
-  }
-
-  cancelNewProject(): void {
-    this.creatingProject = false;
-    this.newProjectName = '';
+  onProjectCreated(project: Project): void {
+    this.projects = [project, ...this.projects.filter((p) => p.id !== project.id)];
   }
 
   /**
-   * Creates a project from the report wizard and selects it. A name that
-   * matches an existing project (ignoring case) selects that one instead.
-   */
-  createReportProject(): void {
-    const name = this.newProjectName.trim();
-
-    if (!name || this.creatingProjectRequest) {
-      return;
-    }
-
-    const existing = this.projects.find((p) => p.id != null && p.name.toLowerCase() === name.toLowerCase());
-
-    if (existing) {
-      this.selectProject(existing.id!);
-      this.cancelNewProject();
-      return;
-    }
-
-    this.creatingProjectRequest = true;
-    this.projectService
-      .create(name)
-      .then((project) => {
-        this.projects = [project, ...this.projects];
-        this.selectProject(project.id!);
-        this.cancelNewProject();
-      })
-      .catch((error) => this.errorService.handleError(error))
-      .finally(() => (this.creatingProjectRequest = false));
-  }
-
-  /**
-   * Starts a data exploration chat to find facts for the report's project.
+   * Starts a data exploration chat to find facts for a report's project.
    * Save as Fact then defaults to that project.
    */
-  exploreForFacts(): void {
-    this.factProjectId = this.selectedProject?.id ?? null;
+  exploreForFacts(projectId: number | null): void {
+    this.factProjectId = projectId;
     this.newConversation(true, 'exploration');
-  }
-
-  selectProject(projectId: number | null): void {
-    const report = this.activeReport;
-
-    if (!report || report.projectId === projectId) {
-      return;
-    }
-
-    report.projectId = projectId;
-    // Facts belong to a project, so a different project clears the picks.
-    report.factIds = [];
-    report.sectionFacts = {};
-    this.saveConversations();
-  }
-
-  /** Removes a fact from the report and from every section it was in. */
-  removeFactFromReport(fact: Fact): void {
-    const report = this.activeReport;
-
-    if (!report || fact.id == null) {
-      return;
-    }
-
-    this.removeFactFromSelection(report, fact.id);
-    this.saveConversations();
-  }
-
-  private removeFactFromSelection(report: ReportSelection, factId: number): void {
-    report.factIds = report.factIds.filter((id) => id !== factId);
-
-    for (const name of Object.keys(report.sectionFacts)) {
-      report.sectionFacts[name] = report.sectionFacts[name].filter((id) => id !== factId);
-    }
-  }
-
-  factsInSection(section: ReportSection): Fact[] {
-    const ids = this.activeReport?.sectionFacts[section.name] ?? [];
-
-    return ids.map((id) => this.facts.find((f) => f.id === id)).filter((f): f is Fact => f != null);
-  }
-
-  /** Project facts that can still be added to a section. */
-  factsAssignableToSection(section: ReportSection): Fact[] {
-    const ids = this.activeReport?.sectionFacts[section.name] ?? [];
-
-    return this.availableReportFacts.filter((f) => f.id != null && !ids.includes(f.id));
-  }
-
-  /** Facts in the report that aren't assigned to any section of the template. */
-  get unassignedFacts(): Fact[] {
-    const report = this.activeReport;
-    const template = this.selectedTemplate;
-
-    if (!report) {
-      return [];
-    }
-
-    const assigned = new Set((template?.sections ?? []).flatMap((s) => report.sectionFacts[s.name] ?? []));
-
-    return this.selectedFacts.filter((f) => f.id != null && !assigned.has(f.id));
-  }
-
-  get requiredSectionCoverage(): { covered: number; total: number } {
-    const required = this.selectedTemplate?.sections.filter((s) => s.required) ?? [];
-
-    return {
-      covered: required.filter((s) => this.sectionHasContent(s)).length,
-      total: required.length,
-    };
-  }
-
-  /** A section has content once it has a fact or some notes. */
-  sectionHasContent(section: ReportSection): boolean {
-    const report = this.activeReport;
-
-    return (
-      (report?.sectionFacts[section.name]?.length ?? 0) > 0 ||
-      (report?.sectionNotes[section.name]?.trim().length ?? 0) > 0
-    );
-  }
-
-  isSectionExpanded(section: ReportSection): boolean {
-    return this.expandedSections.has(section.name);
-  }
-
-  toggleSection(section: ReportSection): void {
-    if (this.expandedSections.has(section.name)) {
-      this.expandedSections.delete(section.name);
-    } else {
-      this.expandedSections.add(section.name);
-    }
-  }
-
-  sectionNotes(section: ReportSection): string {
-    return this.activeReport?.sectionNotes[section.name] ?? '';
-  }
-
-  setSectionNotes(section: ReportSection, notes: string): void {
-    const report = this.activeReport;
-
-    if (!report) {
-      return;
-    }
-
-    if (notes.length > 0) {
-      report.sectionNotes[section.name] = notes;
-    } else {
-      delete report.sectionNotes[section.name];
-    }
-
-    this.saveConversations();
-  }
-
-  /** Generate needs a template and a project; the rest is up to the user. */
-  get canGenerateReport(): boolean {
-    const report = this.activeReport;
-
-    return !!report?.templateId && this.selectedProject != null && !this.loading;
   }
 
   /** Asks the report agent to write the report from the current setup. */
@@ -1388,11 +1150,11 @@ export class AichatComponent {
     const conversation = this.activeConversation;
     const report = this.activeReport;
 
-    if (!this.canGenerateReport || !conversation || !report) {
+    if (!conversation || !report || this.loading || !this.hasTemplateAndProject(report)) {
       return;
     }
 
-    // Disables the Generate button (see canGenerateReport) while the job runs.
+    // Disables the Generate button while the job runs.
     conversation.loading = true;
 
     this.reportService
@@ -1417,69 +1179,13 @@ export class AichatComponent {
     setTimeout(() => URL.revokeObjectURL(url));
   }
 
-  sectionExampleHtml(section: ReportSection): string {
-    return this.renderMarkdown(section.example);
-  }
-
-  assignFactToSection(section: ReportSection, factId: number): void {
-    const report = this.activeReport;
-
-    if (!report || !Number.isFinite(factId)) {
-      return;
-    }
-
-    const ids = report.sectionFacts[section.name] ?? [];
-
-    if (!ids.includes(factId)) {
-      report.sectionFacts[section.name] = [...ids, factId];
-    }
-
-    if (!report.factIds.includes(factId)) {
-      report.factIds = [...report.factIds, factId];
-    }
-
-    this.saveConversations();
-  }
-
-  /** Handles the "Add fact" dropdown on a section, then resets it. */
-  onAssignFactSelect(event: Event, section: ReportSection): void {
-    const select = event.target as HTMLSelectElement;
-
-    this.assignFactToSection(section, Number(select.value));
-    select.value = '';
-  }
-
-  /**
-   * Takes a fact out of one section. A fact that ends up in no section leaves
-   * the report, so the report's facts are always the ones placed somewhere
-   * (apart from those left over when a template change drops their section).
-   */
-  unassignFactFromSection(section: ReportSection, fact: Fact): void {
-    const report = this.activeReport;
-    const factId = fact.id;
-
-    if (!report || factId == null) {
-      return;
-    }
-
-    report.sectionFacts[section.name] = (report.sectionFacts[section.name] ?? []).filter((id) => id !== factId);
-
-    const stillAssigned = Object.values(report.sectionFacts).some((ids) => ids.includes(factId));
-
-    if (!stillAssigned) {
-      report.factIds = report.factIds.filter((id) => id !== factId);
-    }
-
-    this.saveConversations();
-  }
-
   toggleFactDetails(fact: Fact): void {
     this.expandedFactId = this.expandedFactId === fact.id ? null : (fact.id ?? null);
   }
 
   /** A fact's answer text, rendered from markdown like the chat message it came from. */
   factHtml(fact: Fact): string {
-    return this.renderMarkdown(fact.text);
+    return renderMarkdown(fact.text);
   }
 
   /** Opens a fact's full query in a dialog; the card shows only its first lines. */
@@ -1531,7 +1237,7 @@ export class AichatComponent {
 
             for (const conversation of this.conversations) {
               if (conversation.report) {
-                this.removeFactFromSelection(conversation.report, id);
+                removeFactFromSelection(conversation.report, id);
               }
             }
 
@@ -1581,7 +1287,7 @@ export class AichatComponent {
 
   /** The answer the fact dialog's fact was saved from, as HTML. */
   get factTextHtml(): string {
-    return this.renderMarkdown(this.fact?.text);
+    return renderMarkdown(this.fact?.text);
   }
 
   /**

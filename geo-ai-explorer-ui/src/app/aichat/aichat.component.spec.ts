@@ -16,6 +16,8 @@ import { apiBase } from '../service/url.util';
 import { Store } from '@ngrx/store';
 import { ExplorerActions } from '../state/explorer.state';
 import { TEMPLATES } from '../testing/report-templates.fixture';
+import { By } from '@angular/platform-browser';
+import { ReportSetupComponent } from './report-setup/report-setup.component';
 
 const PROJECTS: Project[] = [
   { id: 1, name: 'Upper Guadalupe River GRR' },
@@ -72,6 +74,22 @@ describe('AichatComponent', () => {
     await settle();
   }
 
+  /** Starts a report chat with a template and project picked, as the setup panel would. */
+  function startReport(templateId: string | null = 'PLAN_EVAL_234', projectId: number | null = 1) {
+    component.newConversation(true, 'report');
+    const report = component.activeReport!;
+    report.templateId = templateId;
+    report.projectId = projectId;
+    component.saveConversations();
+
+    return report;
+  }
+
+  /** The report setup panel, once rendered. */
+  function reportSetup(): ReportSetupComponent {
+    return fixture.debugElement.query(By.directive(ReportSetupComponent)).componentInstance;
+  }
+
   beforeEach(async () => {
     localStorage.clear();
 
@@ -103,11 +121,10 @@ describe('AichatComponent', () => {
   });
 
   it('deletes a fact on the server and removes it from reports', async () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
-    const section = component.selectedTemplate!.sections[0];
-    component.assignFactToSection(section, 101);
+    const report = startReport();
+    const section = TEMPLATES.find((t) => t.id === 'PLAN_EVAL_234')!.sections[0];
+    report.factIds = [101];
+    report.sectionFacts = { [section.name]: [101] };
 
     const confirm = spyOn((component as any).confirmationService, 'confirm').and.callFake((options: any) =>
       options.accept()
@@ -121,8 +138,8 @@ describe('AichatComponent', () => {
     await settle();
 
     expect(component.facts.map((f) => f.id)).toEqual([102, 201]);
-    expect(component.activeReport!.factIds).toEqual([]);
-    expect(component.factsInSection(section)).toEqual([]);
+    expect(report.factIds).toEqual([]);
+    expect(report.sectionFacts[section.name]).toEqual([]);
   });
 
   describe('Save to', () => {
@@ -220,9 +237,9 @@ describe('AichatComponent', () => {
   });
 
   it('keeps chat type and report selection across reloads', () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
+    const report = startReport();
+    report.sectionNotes = { Introduction: 'Use the 2023 price level throughout.' };
+    component.saveConversations();
     const id = component.activeConversationId;
 
     const reloaded = TestBed.createComponent(AichatComponent).componentInstance;
@@ -231,87 +248,29 @@ describe('AichatComponent', () => {
     expect(reloaded.isReportChat).toBeTrue();
     expect(reloaded.activeReport?.templateId).toBe('PLAN_EVAL_234');
     expect(reloaded.activeReport?.projectId).toBe(1);
+    expect(reloaded.activeReport?.sectionNotes).toEqual({ Introduction: 'Use the 2023 price level throughout.' });
   });
 
-  it('clears picked facts when the project changes', () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
-    const section = component.selectedTemplate!.sections[0];
-    component.assignFactToSection(section, component.availableReportFacts[0].id!);
+  it('shows the setup panel for report chats and saves its changes', () => {
+    startReport(null, null);
+    fixture.detectChanges();
 
-    expect(component.availableReportFacts.every((f) => f.projectId === 1)).toBeTrue();
+    const setup = reportSetup();
+    expect(setup.report).toBe(component.activeReport!);
+    expect(setup.facts).toBe(component.facts);
 
-    component.selectProject(2);
-
-    expect(component.activeReport!.factIds).toEqual([]);
-    expect(component.factsInSection(section)).toEqual([]);
-  });
-
-  it('assigns facts to template sections', () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
-    const [first, second] = component.selectedTemplate!.sections;
-    const fact = component.availableReportFacts[0];
-    const before = component.requiredSectionCoverage.covered;
-
-    component.assignFactToSection(first, fact.id!);
-    component.assignFactToSection(second, fact.id!);
-
-    expect(component.factsInSection(first)).toEqual([fact]);
-    expect(component.factsInSection(second)).toEqual([fact]);
-    expect(component.activeReport!.factIds).toEqual([fact.id!]);
-    expect(component.factsAssignableToSection(first)).not.toContain(fact);
-    expect(component.requiredSectionCoverage.covered).toBe(before + 2);
-
-    // Still in another section, so it stays in the report
-    component.unassignFactFromSection(first, fact);
-    expect(component.activeReport!.factIds).toEqual([fact.id!]);
-
-    // In no section now, so it leaves the report
-    component.unassignFactFromSection(second, fact);
-    expect(component.activeReport!.factIds).toEqual([]);
-  });
-
-  it('counts a required section with notes as covered, and keeps notes across reloads', () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    const section = component.selectedTemplate!.sections.find((s) => s.required)!;
-    const before = component.requiredSectionCoverage.covered;
-
-    component.setSectionNotes(section, 'Use the 2023 price level throughout.');
-
-    expect(component.sectionHasContent(section)).toBeTrue();
-    expect(component.requiredSectionCoverage.covered).toBe(before + 1);
+    setup.selectTemplate('PLAN_EVAL_234');
 
     const reloaded = TestBed.createComponent(AichatComponent).componentInstance;
-    expect(reloaded.sectionNotes(section)).toBe('Use the 2023 price level throughout.');
+    expect(reloaded.activeReport?.templateId).toBe('PLAN_EVAL_234');
 
-    component.setSectionNotes(section, '');
-    expect(component.activeReport!.sectionNotes[section.name]).toBeUndefined();
-  });
-
-  it('shows template context and notes when a section is expanded', () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
-    const section = component.selectedTemplate!.sections[0];
+    component.newConversation(true, 'exploration');
     fixture.detectChanges();
-
-    expect(fixture.nativeElement.querySelector('.section-details')).toBeNull();
-
-    (fixture.nativeElement.querySelector('.section-assignment-header') as HTMLButtonElement).click();
-    fixture.detectChanges();
-
-    const details: HTMLElement = fixture.nativeElement.querySelector('.section-details');
-    expect(details.querySelector('.section-summary')!.textContent).toContain(section.summary.substring(0, 40));
-    expect(details.querySelector('.section-example')).not.toBeNull();
-    expect(details.querySelector('textarea')).not.toBeNull();
+    expect(fixture.debugElement.query(By.directive(ReportSetupComponent))).toBeNull();
   });
 
   it('generates only once a template and project are picked, and keeps the draft', () => {
-    component.newConversation(true, 'report');
+    const report = startReport(null, null);
     component.message = 'half-typed question';
     // Never settles, so the test does not start a download
     const generate = spyOn(TestBed.inject(ReportService), 'generate').and.returnValue(new Promise<Blob>(() => {}));
@@ -319,60 +278,22 @@ describe('AichatComponent', () => {
     component.generateReport();
     expect(generate).not.toHaveBeenCalled();
 
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
+    // A project that no longer exists counts as none
+    report.templateId = 'PLAN_EVAL_234';
+    report.projectId = 999;
+    component.generateReport();
+    expect(generate).not.toHaveBeenCalled();
+
+    report.projectId = 1;
     component.generateReport();
 
     expect(generate).toHaveBeenCalledTimes(1);
     expect(generate.calls.mostRecent().args[0].templateId).toBe('PLAN_EVAL_234');
     expect(component.message).toBe('half-typed question');
-    // Disabled while the report is generated
-    expect(component.canGenerateReport).toBeFalse();
-  });
-
-  it('toggles a section from anywhere on its card, but not from its controls', () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
-    const section = component.selectedTemplate!.sections[0];
-    component.assignFactToSection(section, component.availableReportFacts[0].id!);
-    fixture.detectChanges();
-
-    const card: HTMLElement = fixture.nativeElement.querySelector('.section-assignment');
-
-    card.querySelector<HTMLElement>('.section-facts')!.click();
-    expect(component.isSectionExpanded(section)).toBeTrue();
-
-    card.querySelector<HTMLElement>('.add-fact-select')!.click();
-    card.querySelector<HTMLElement>('.assigned-fact-remove')!.click();
-    fixture.detectChanges();
-    expect(component.isSectionExpanded(section)).toBeTrue();
-    expect(component.factsInSection(section)).toEqual([]);
-
-    card.querySelector<HTMLElement>('.section-details textarea')!.click();
-    expect(component.isSectionExpanded(section)).toBeTrue();
-
-    card.querySelector<HTMLElement>('.section-assignment-header')!.click();
-    expect(component.isSectionExpanded(section)).toBeFalse();
-  });
-
-  it('lists facts as not in a section when a template change drops their section', () => {
-    component.newConversation(true, 'report');
-    component.selectTemplate('PLAN_EVAL_234');
-    component.selectProject(1);
-    const fact = component.availableReportFacts[0];
-    // Only PLAN_EVAL_234 has this section
-    component.assignFactToSection(component.selectedTemplate!.sections[1], fact.id!);
-
-    expect(component.unassignedFacts).toEqual([]);
-
-    component.selectTemplate('PLAN_EVAL');
-
-    expect(component.unassignedFacts).toEqual([fact]);
-
-    component.assignFactToSection(component.selectedTemplate!.sections[0], fact.id!);
-
-    expect(component.unassignedFacts).toEqual([]);
+    // Busy while the report is generated, which disables Generate
+    expect(component.loading).toBeTrue();
+    component.generateReport();
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 
   it('renders a fact card answer as markdown and opens its full query in a dialog', () => {
@@ -392,59 +313,19 @@ describe('AichatComponent', () => {
     expect(component.expandedFactId).toBe(fact.id!);
   });
 
-  describe('report project step', () => {
-    beforeEach(() => {
-      component.newConversation(true, 'report');
-      component.selectTemplate('PLAN_EVAL_234');
-    });
+  it('explores for facts in a new chat that saves to the report project', () => {
+    startReport('PLAN_EVAL_234', 2);
+    component.exploreForFacts(2);
 
-    it('treats a project that no longer exists as none', () => {
-      component.activeReport!.projectId = 999;
+    expect(component.isReportChat).toBeFalse();
+    component.createFact(new Event('click'), { text: 'x', statements: [] } as any);
+    expect(component.factProject).toEqual({ id: 2, name: 'Lower Mississippi Levee Assessment' });
+  });
 
-      expect(component.selectedProject).toBeUndefined();
-      expect(component.availableReportFacts).toEqual([]);
-      expect(component.canGenerateReport).toBeFalse();
-    });
+  it('adds a project created in the setup panel to the list', () => {
+    component.onProjectCreated({ id: 3, name: 'Kerr Dam' });
 
-    it('shows the name box when there are no projects', () => {
-      expect(component.showNewProjectForm).toBeFalse();
-      component.projects = [];
-      expect(component.showNewProjectForm).toBeTrue();
-    });
-
-    it('creates a project from "+ New project…" and selects it', async () => {
-      component.onReportProjectSelect(component.NEW_PROJECT);
-      expect(component.showNewProjectForm).toBeTrue();
-
-      component.newProjectName = ' Kerr Dam ';
-      component.createReportProject();
-      const req = http.expectOne(apiBase() + 'api/projects');
-      expect(req.request.method).toBe('POST');
-      expect(req.request.body).toEqual({ name: 'Kerr Dam' });
-      req.flush({ id: 3, name: 'Kerr Dam' });
-      await settle();
-
-      expect(component.selectedProject).toEqual({ id: 3, name: 'Kerr Dam' });
-      expect(component.showNewProjectForm).toBeFalse();
-    });
-
-    it('selects an existing project instead of creating one with the same name', () => {
-      component.onReportProjectSelect(component.NEW_PROJECT);
-      component.newProjectName = 'upper guadalupe river grr';
-      component.createReportProject();
-
-      http.expectNone(apiBase() + 'api/projects');
-      expect(component.selectedProject?.id).toBe(1);
-    });
-
-    it('explores for facts in a new chat that saves to the report project', () => {
-      component.selectProject(2);
-      component.exploreForFacts();
-
-      expect(component.isReportChat).toBeFalse();
-      component.createFact(new Event('click'), { text: 'x', statements: [] } as any);
-      expect(component.factProject).toEqual({ id: 2, name: 'Lower Mississippi Levee Assessment' });
-    });
+    expect(component.projects.map((p) => p.id)).toEqual([3, 1, 2]);
   });
 
   it('has no add-to-report controls on Facts tab cards', () => {
@@ -533,21 +414,6 @@ describe('AichatComponent', () => {
       } as any);
 
       expect(component.fact!.mapStatement).toBe(MAP_STATEMENT);
-    });
-  });
-
-  it('shows each template description on its card, with no links to click by mistake', () => {
-    component.newConversation(true, 'report');
-    fixture.detectChanges();
-
-    const cards = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.template-option'));
-
-    expect(cards.length).toBe(component.templates.length);
-    cards.forEach((card, i) => {
-      expect(card.querySelector('.template-description')!.textContent!.trim()).toBe(
-        component.templates[i].description!
-      );
-      expect(card.querySelector('a')).toBeNull();
     });
   });
 
