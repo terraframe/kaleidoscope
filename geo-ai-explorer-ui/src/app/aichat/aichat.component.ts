@@ -701,7 +701,7 @@ export class AichatComponent {
 
     const request =
       conversation.type === 'report'
-        ? this.chatService.assistant(sessionId, message, history, (statusUrl) => {
+        ? this.chatService.assistant(sessionId, message, history, conversation.report, (statusUrl) => {
             // Persist the job's status URL onto the placeholder message so that
             // if the page is closed or reloaded before the job settles,
             // reconcilePendingJobs() can resume polling it (or fail it cleanly)

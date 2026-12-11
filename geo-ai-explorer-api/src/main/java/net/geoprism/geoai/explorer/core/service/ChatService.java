@@ -147,6 +147,17 @@ public class ChatService
 
   public Message assistant(String sessionId, List<HistoryMessage> history, String inputText)
   {
+    return assistant(sessionId, history, inputText, null, null);
+  }
+
+  /**
+   * @param templateId The id of the report template the user has selected, or
+   *          null if none is selected.
+   * @param projectId The id of the project the user has selected, or null if
+   *          none is selected.
+   */
+  public Message assistant(String sessionId, List<HistoryMessage> history, String inputText, String templateId, Long projectId)
+  {
     RetryPolicy<Message> retryPolicy = RetryPolicy.<Message> builder() //
         .handle(Exception.class) //
         .withMaxAttempts(3) //
@@ -167,7 +178,7 @@ public class ChatService
     try
     {
       return Failsafe.with(retryPolicy).get(() -> {
-        Message message = this.bedrock.assistant(sessionId, history, inputText);
+        Message message = this.bedrock.assistant(sessionId, history, inputText, templateId, projectId);
 
         if (isUnableToAssistResponse(message))
         {

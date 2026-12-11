@@ -147,13 +147,13 @@ public class ReportGenerationIntegrationTest extends MockDataTest
     List<HistoryMessage> history = new ArrayList<>();
 
     String prompt = "I am writing a report for the Upper Guadalupe River project. Please remember the codeword PELICAN for later. Reply with a short acknowledgement.";
-    Message first = service.assistant(sessionId, history, prompt);
+    Message first = service.assistant(sessionId, history, prompt, null, null);
     history.add(new HistoryMessage(HistoryMessageType.USER, prompt));
     history.add(new HistoryMessage(HistoryMessageType.AI, first.getContent()));
 
     System.out.println(first.getContent());
 
-    Message second = service.assistant(sessionId, history, "What was the codeword I asked you to remember? Reply with the codeword only.");
+    Message second = service.assistant(sessionId, history, "What was the codeword I asked you to remember? Reply with the codeword only.", null, null);
 
     System.out.println(second.getContent());
 

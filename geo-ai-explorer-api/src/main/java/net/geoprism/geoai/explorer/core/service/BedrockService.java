@@ -302,14 +302,18 @@ public class BedrockService
    * @param history The conversation so far, oldest first, not including
    *          inputText. Like the chat agent, every turn runs in a fresh harness
    *          session and is sent the conversation itself.
+   * @param templateId The id of the report template the user has selected, or
+   *          null if none is selected.
+   * @param projectId The id of the project the user has selected, or null if
+   *          none is selected.
    */
-  public Message assistant(String sessionId, List<HistoryMessage> history, String inputText) throws InterruptedException, ExecutionException, TimeoutException
+  public Message assistant(String sessionId, List<HistoryMessage> history, String inputText, String templateId, Long projectId) throws InterruptedException, ExecutionException, TimeoutException
   {
     String response = invokeHarness( //
         properties.getChatAgentHarnessArn(), //
         properties.getChatAgentHarnessEndpoint(), //
         UUID.randomUUID().toString(), //
-        reportPromptService.getReportAssistantPrompt(), //
+        reportPromptService.getReportAssistantPrompt(templateId, projectId), //
         HarnessHistory.toHarnessMessages(history, inputText), //
         reportModel(), //
         toolService.getReportTools(), //

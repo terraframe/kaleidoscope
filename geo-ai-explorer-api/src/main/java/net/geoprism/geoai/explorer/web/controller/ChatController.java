@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import net.geoprism.geoai.explorer.core.model.AssistantRequest;
 import net.geoprism.geoai.explorer.core.model.JobStatusResponse;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.PromptRequest;
@@ -87,16 +88,16 @@ public class ChatController
    */
   @PostMapping("/assistant/start")
   @ResponseBody
-  public ResponseEntity<Map<String, String>> startReport(@RequestBody PromptRequest request)
+  public ResponseEntity<Map<String, String>> startAssistant(@RequestBody AssistantRequest request)
   {
-    String jobId = this.jobs.submit(() -> this.service.assistant(request.getSessionId(), request.getHistory(), request.getPrompt()));
+    String jobId = this.jobs.submit(() -> this.service.assistant(request.getSessionId(), request.getHistory(), request.getPrompt(), request.getTemplateId(), request.getProjectId()));
 
     return new ResponseEntity<Map<String, String>>(Map.of("jobId", jobId), HttpStatus.ACCEPTED);
   }
 
   @GetMapping("/assistant/status/{jobId}")
   @ResponseBody
-  public ResponseEntity<JobStatusResponse> getReportStatus(@PathVariable(name = "jobId") String jobId)
+  public ResponseEntity<JobStatusResponse> getAssistantStatus(@PathVariable(name = "jobId") String jobId)
   {
     return new ResponseEntity<JobStatusResponse>(this.jobs.getStatus(jobId), HttpStatus.OK);
   }

@@ -1,5 +1,6 @@
 package net.geoprism.geoai.explorer.core.service.prompt;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -47,7 +48,38 @@ public class ReportPromptService
   
   public String getReportAssistantPrompt()
   {
-    return """
+    return getReportAssistantPrompt(null, null);
+  }
+
+  /**
+   * The assistant prompt, told which report template and project the user has
+   * already selected in the UI, if any, so it need not ask for them.
+   */
+  public String getReportAssistantPrompt(String templateId, Long projectId)
+  {
+    StringBuilder prompt = new StringBuilder(BASE_ASSISTANT_PROMPT);
+
+    if (StringUtils.isNotBlank(templateId) || projectId != null)
+    {
+      prompt.append("\nThe user's current selection in the application:\n");
+
+      if (StringUtils.isNotBlank(templateId))
+      {
+        prompt.append("- Report template id: ").append(templateId).append("\n");
+      }
+
+      if (projectId != null)
+      {
+        prompt.append("- Project id: ").append(projectId).append("\n");
+      }
+
+      prompt.append("Use the selected report template and project rather than asking the user for them, unless the user asks about a different one.\n");
+    }
+
+    return prompt.toString();
+  }
+
+  private static final String BASE_ASSISTANT_PROMPT = """
         You are a helpful chatbot tasked with assisting a decision maker with answering questions they might have when creating a report.  
         Your job is not to generate the report itself, just answer questions they might have what a report needs.  
         A report is generated based on a project, a report template, and approved segments of data called facts.
@@ -69,5 +101,4 @@ public class ReportPromptService
         2. Get the facts available for the project.
         3. For the selected report template help the user assign facts to different sections.
             """;
-  }
 }

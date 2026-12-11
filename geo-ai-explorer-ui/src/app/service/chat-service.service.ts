@@ -10,6 +10,7 @@ import { firstValueFrom } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 
 import { ChatMessage, JobStartResponse, ServerChatResponse } from '../models/chat.model';
+import { ReportSelection } from '../models/report.model';
 import { MockUtil } from '../mock-util';
 import { environment } from '../../environments/environment';
 import { apiBase } from './url.util';
@@ -85,11 +86,14 @@ export class ChatService {
    * @param history The conversation's messages before `message`, oldest
    * first. Sent with every turn, as for {@link sendMessage}: each turn runs
    * in a fresh harness session.
+   * @param selection The report template and project the user has selected
+   * in the report setup panel, if any, so the assistant need not ask for them.
    */
   assistant(
     sessionId: string,
     message: ChatMessage,
     history: ChatMessage[],
+    selection?: Pick<ReportSelection, 'templateId' | 'projectId'>,
     onJobStarted?: (statusUrl: string) => void
   ): Promise<ChatMessage> {
     if (environment.mockRequests) {
@@ -100,7 +104,13 @@ export class ChatService {
       });
     } else {
       // Sent in the body so long prompts aren't limited by URL length
-      const params = { sessionId: sessionId, prompt: message.text, history: this.toHistory(history) };
+      const params = {
+        sessionId: sessionId,
+        prompt: message.text,
+        history: this.toHistory(history),
+        templateId: selection?.templateId ?? null,
+        projectId: selection?.projectId ?? null,
+      };
 
       return firstValueFrom(this.http.post<JobStartResponse>(apiBase() + 'api/chat/assistant/start', params))
         .then(({ jobId }) => {
