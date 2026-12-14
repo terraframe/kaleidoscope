@@ -386,6 +386,13 @@
                           </p-button>
                         }
 
+                        @if (msg.sender === 'system' && msg.reportSelection && isReportChat) {
+                          <p-button (onClick)="applyReportSelection($event, msg)">
+                            <fa-icon [icon]="applySelectionIcon"></fa-icon>
+                            <span>Apply to report setup</span>
+                          </p-button>
+                        }
+
                         @if (isMappable(msg)) {
                           <p-button
                             (onClick)="mapIt(msg)"

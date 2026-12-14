@@ -236,24 +236,6 @@ export class ReportSetupComponent {
     return this.selectedFacts.filter((f) => f.id != null && !assigned.has(f.id));
   }
 
-  get requiredSectionCoverage(): { covered: number; total: number } {
-    const required = this.selectedTemplate?.sections.filter((s) => s.required) ?? [];
-
-    return {
-      covered: required.filter((s) => this.sectionHasContent(s)).length,
-      total: required.length,
-    };
-  }
-
-  /** A section has content once it has a fact or some notes. */
-  sectionHasContent(section: ReportSection): boolean {
-    const report = this.report;
-
-    return (
-      (report.sectionFacts[section.name]?.length ?? 0) > 0 || (report.sectionNotes[section.name]?.trim().length ?? 0) > 0
-    );
-  }
-
   isSectionExpanded(section: ReportSection): boolean {
     return this.expandedSections.has(section.name);
   }

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +29,7 @@ import net.geoprism.geoai.explorer.core.entity.Fact;
 import net.geoprism.geoai.explorer.core.entity.Project;
 import net.geoprism.geoai.explorer.core.mock.MockDataTest;
 import net.geoprism.geoai.explorer.core.model.NameResolutionResult;
+import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.model.ToolResponse;
 import net.geoprism.geoai.explorer.core.service.search.BasicSearchService;
 import software.amazon.awssdk.core.document.Document;
@@ -36,6 +38,7 @@ import software.amazon.awssdk.services.bedrockagentcore.model.HarnessTool;
 import software.amazon.awssdk.services.bedrockagentcore.model.HarnessToolType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 @ExtendWith(SpringExtension.class)
@@ -501,5 +504,107 @@ public class ToolServiceTest extends MockDataTest
         assertTrue(properties.containsKey(required.asString()), tool.name() + " requires '" + required.asString() + "' but does not declare it");
       }
     }
+  }
+
+  private ObjectNode proposal(long project, Object... sections)
+  {
+    ObjectNode args = JsonMapper.shared().createObjectNode();
+    args.put(ToolService.TEMPLATE_PARAM, ReportTemplateService.PLAN_EVAL_234);
+    args.put(ToolService.PROJECT_PARAM, project);
+
+    ArrayNode list = args.putArray(ToolService.SECTIONS_PARAM);
+
+    for (Object section : sections)
+    {
+      list.add(JsonMapper.shared().valueToTree(section));
+    }
+
+    return args;
+  }
+
+  private void givenProjectWithFacts(long projectId, long... factIds)
+  {
+    Project project = createProject(projectId, "Project A");
+
+    when(projectService.findById(projectId)).thenReturn(Optional.of(project));
+    when(snippetService.fetchListByProject(projectId)).thenReturn(java.util.Arrays.stream(factIds).mapToObj(id -> createFact(id, project)).toList());
+  }
+
+  @Test
+  public void testGetProposeReportSelectionToolDefinition_IncludedInReportDefinitions()
+  {
+    assertTrue(service.getReportTools().stream().anyMatch(t -> ToolService.PROPOSE_SELECTION_TOOL.equals(t.name())));
+    assertFalse(service.getPromptTools().stream().anyMatch(t -> ToolService.PROPOSE_SELECTION_TOOL.equals(t.name())));
+  }
+
+  @Test
+  public void testExecute_ProposeReportSelection()
+  {
+    givenProjectWithFacts(5L, 10L, 11L, 12L);
+
+    // Out of template order, a name in the wrong case, a fact id as a string,
+    // a fact in two sections and a repeated fact
+    ObjectNode args = proposal(5L, //
+        Map.of("name", "Residual Risk and Uncertainty", "facts", List.of(11, 11)), //
+        Map.of("name", " evaluation framework ", "facts", List.of(10, "11"), "notes", "Use 2023 price levels."), //
+        Map.of("name", "Public Safety and Life Safety", "facts", List.of(), "notes", "Mention the levee."));
+
+    ToolResponse response = service.execute(ToolService.PROPOSE_SELECTION_TOOL, args);
+
+    ReportSelection selection = response.getReportSelection();
+
+    assertNotNull(selection);
+    assertEquals(ReportTemplateService.PLAN_EVAL_234, selection.getTemplateId());
+    assertEquals(5L, selection.getProjectId());
+    assertEquals(List.of("Evaluation Framework", "Residual Risk and Uncertainty"), List.copyOf(selection.getSectionFacts().keySet()));
+    assertEquals(List.of(10L, 11L), selection.getSectionFacts().get("Evaluation Framework"));
+    assertEquals(List.of(11L), selection.getSectionFacts().get("Residual Risk and Uncertainty"));
+    assertEquals(List.of(10L, 11L), selection.getFactIds());
+    assertEquals(Map.of("Evaluation Framework", "Use 2023 price levels.", "Public Safety and Life Safety", "Mention the levee."), selection.getSectionNotes());
+
+    assertTrue(response.getText().startsWith("Proposal recorded."), response.getText());
+    assertTrue(response.getText().contains("- Evaluation Framework: facts 10, 11"), response.getText());
+    assertTrue(response.getText().contains("- Public Safety and Life Safety: notes only"), response.getText());
+  }
+
+  @Test
+  public void testExecute_ProposeReportSelectionListsEveryProblem()
+  {
+    givenProjectWithFacts(5L, 10L);
+
+    ObjectNode args = proposal(5L, //
+        Map.of("name", "Not A Section", "facts", List.of(10)), //
+        Map.of("name", "Evaluation Framework", "facts", List.of(10, 99)));
+
+    ToolInputException e = assertThrows(ToolInputException.class, () -> service.execute(ToolService.PROPOSE_SELECTION_TOOL, args));
+
+    assertTrue(e.getMessage().contains("Unknown section [Not A Section]"), e.getMessage());
+    assertTrue(e.getMessage().contains("Evaluation Framework; Benefit-Cost Analysis"), e.getMessage());
+    assertTrue(e.getMessage().contains("Fact [99] in section [Evaluation Framework] is not a fact of project 5"), e.getMessage());
+  }
+
+  @Test
+  public void testExecute_ProposeReportSelectionRejectsUnknownTemplateAndProject()
+  {
+    ObjectNode args = proposal(7L, Map.of("name", "Evaluation Framework", "facts", List.of(10)));
+    args.put(ToolService.TEMPLATE_PARAM, "NOPE");
+
+    ToolInputException e = assertThrows(ToolInputException.class, () -> service.execute(ToolService.PROPOSE_SELECTION_TOOL, args));
+
+    assertTrue(e.getMessage().contains("Unknown template [NOPE]"), e.getMessage());
+    assertTrue(e.getMessage().contains("Unknown project [7]"), e.getMessage());
+    verifyNoInteractions(snippetService);
+  }
+
+  @Test
+  public void testExecute_ProposeReportSelectionRejectsAnEmptyProposal()
+  {
+    givenProjectWithFacts(5L, 10L);
+
+    ToolInputException none = assertThrows(ToolInputException.class, () -> service.execute(ToolService.PROPOSE_SELECTION_TOOL, proposal(5L)));
+    assertTrue(none.getMessage().contains("List at least one section"), none.getMessage());
+
+    ToolInputException empty = assertThrows(ToolInputException.class, () -> service.execute(ToolService.PROPOSE_SELECTION_TOOL, proposal(5L, Map.of("name", "Evaluation Framework", "facts", List.of()))));
+    assertTrue(empty.getMessage().contains("assigns no facts"), empty.getMessage());
   }
 }

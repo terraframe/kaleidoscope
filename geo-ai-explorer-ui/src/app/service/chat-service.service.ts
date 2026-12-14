@@ -162,6 +162,7 @@ export class ChatService {
       statements: response.statements,
       mapStatement: response.mapStatement ?? null,
       mapDescription: response.mapDescription ?? null,
+      reportSelection: response.reportSelection ?? null,
     };
   }
 }

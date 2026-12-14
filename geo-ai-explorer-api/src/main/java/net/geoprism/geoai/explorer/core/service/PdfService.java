@@ -23,6 +23,7 @@ import org.jsoup.helper.W3CDom;
 import org.springframework.stereotype.Service;
 
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FontStyle;
+import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
@@ -138,9 +139,9 @@ public class PdfService
 
   /*
    * The markdown comes from an LLM, so raw HTML in it is escaped rather than
-   * rendered, and unsafe link urls are stripped. Otherwise an <img> or <link>
-   * in the agent's output would have the PDF renderer fetch arbitrary urls
-   * from the server.
+   * rendered, and unsafe link urls are stripped. This does not stop markdown
+   * images such as ![](http://...): the sanitizer keeps http and https urls,
+   * so fromMarkdown also denies the PDF renderer every external resource.
    */
   private final HtmlRenderer           renderer   = HtmlRenderer.builder() //
       .extensions(EXTENSIONS) //
@@ -165,6 +166,12 @@ public class PdfService
     {
       PdfRendererBuilder builder = new PdfRendererBuilder();
       builder.useFastMode();
+
+      // The document is self-contained (inline styles, bundled fonts), so the
+      // renderer never needs to load a url. Denying them all stops an image in
+      // the LLM's markdown from making the server fetch it.
+      builder.useExternalResourceAccessControl((uri, type) -> false, ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI);
+      builder.useExternalResourceAccessControl((uri, type) -> false, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
 
       for (BundledFont font : Fonts.ALL)
       {

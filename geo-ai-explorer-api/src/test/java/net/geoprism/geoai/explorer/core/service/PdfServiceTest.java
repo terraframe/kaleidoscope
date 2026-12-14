@@ -6,13 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
+
+import com.sun.net.httpserver.HttpServer;
 
 public class PdfServiceTest
 {
@@ -36,6 +41,38 @@ public class PdfServiceTest
 
     assertTrue(pdf.length > 0);
     assertTrue(new String(pdf, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-"));
+  }
+
+  /**
+   * The url sanitizer keeps http urls, so a markdown image in the LLM's output
+   * reaches the renderer as an <img>: it must not make the server fetch it.
+   */
+  @Test
+  public void testDoesNotFetchImages() throws IOException
+  {
+    AtomicInteger requests = new AtomicInteger();
+
+    HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext("/", exchange -> {
+      requests.incrementAndGet();
+      exchange.sendResponseHeaders(404, -1);
+      exchange.close();
+    });
+    server.start();
+
+    try
+    {
+      String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/image.png";
+
+      byte[] pdf = new PdfService().fromMarkdown("Plan Evaluation", "Before ![chart](" + url + ") after");
+
+      assertTrue(new String(pdf, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-"));
+      assertEquals(0, requests.get(), "The PDF renderer fetched " + url);
+    }
+    finally
+    {
+      server.stop(0);
+    }
   }
 
   /**

@@ -9,7 +9,6 @@ export interface ReportSection {
   name: string;
   summary: string;
   example?: string;
-  required: boolean;
 }
 
 /**

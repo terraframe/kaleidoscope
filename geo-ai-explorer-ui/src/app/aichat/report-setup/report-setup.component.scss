@@ -180,12 +180,6 @@
   line-height: 1.35;
 }
 
-.section-optional {
-  color: var(--text-color-secondary);
-  font-size: 0.7rem;
-  font-style: italic;
-}
-
 .report-project-select {
   width: 100%;
   max-width: 28rem;
@@ -240,24 +234,9 @@
   font-size: 0.8rem;
 }
 
-.report-generate-hint.warning {
-  color: #b45309;
-}
-
 ::ng-deep .report-generate-button {
   gap: 8px;
   font-weight: 650;
-}
-
-.section-coverage {
-  margin-left: auto;
-  color: #b45309;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.section-coverage.complete {
-  color: var(--primary-color);
 }
 
 .section-assignments {
@@ -298,10 +277,6 @@
 /* Expanded content is for reading and typing, not toggling */
 .section-details {
   cursor: default;
-}
-
-.section-assignment.missing {
-  border-left: 3px solid #f59e0b;
 }
 
 .section-assignment-header {
@@ -424,12 +399,6 @@
 .section-notes textarea:focus {
   border-color: var(--primary-color);
   outline: none;
-}
-
-.section-missing {
-  color: #b45309;
-  font-size: 0.7rem;
-  font-weight: 600;
 }
 
 .section-facts {

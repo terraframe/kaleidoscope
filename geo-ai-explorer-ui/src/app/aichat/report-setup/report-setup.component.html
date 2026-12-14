@@ -86,15 +86,6 @@
     <div class="report-step">
       <h3 class="report-step-title">
         <span class="step-number">3</span> Facts by section
-        @if (selectedTemplate && requiredSectionCoverage.total > 0) {
-          <span
-            class="section-coverage"
-            [class.complete]="requiredSectionCoverage.covered === requiredSectionCoverage.total"
-          >
-            {{ requiredSectionCoverage.covered }} of {{ requiredSectionCoverage.total }} required sections
-            covered
-          </span>
-        }
       </h3>
       @if (!selectedTemplate) {
         <p class="report-step-hint">Pick a template to see its sections.</p>
@@ -120,7 +111,6 @@
             <li
               class="section-assignment"
               [class.expanded]="isSectionExpanded(section)"
-              [class.missing]="section.required && !sectionHasContent(section)"
               (click)="toggleSection(section)"
             >
               <!-- The whole card toggles (the click bubbles up from
@@ -141,11 +131,6 @@
                   <span class="section-name">{{ section.name }}</span>
                   @if (sectionNotes(section).trim()) {
                     <fa-icon class="section-has-notes" [icon]="sectionNotesIcon" title="Has notes"></fa-icon>
-                  }
-                  @if (!section.required) {
-                    <span class="section-optional">optional</span>
-                  } @else if (!sectionHasContent(section)) {
-                    <span class="section-missing">needs content</span>
                   }
                 </span>
               </button>
@@ -246,14 +231,6 @@
     <div class="report-generate">
       @if (!selectedTemplate || !selectedProject) {
         <span class="report-generate-hint">Pick a template and a project to generate.</span>
-      } @else if (requiredSectionCoverage.covered < requiredSectionCoverage.total) {
-        <span class="report-generate-hint warning">
-          {{ requiredSectionCoverage.total - requiredSectionCoverage.covered }} required section{{
-            requiredSectionCoverage.total - requiredSectionCoverage.covered === 1 ? '' : 's'
-          }}
-          still need{{ requiredSectionCoverage.total - requiredSectionCoverage.covered === 1 ? 's' : '' }}
-          content. The agent will ask how to handle them.
-        </span>
       }
       <p-button
         styleClass="report-generate-button"

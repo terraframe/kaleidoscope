@@ -64,8 +64,6 @@ public class ReportTemplateServiceTest
 
     Section last = template.getSections().getLast();
     assertEquals("Other Social Effects (OSE): Critical Infrastructure Resiliency", last.getName());
-    assertFalse(last.isRequired());
-    assertTrue(template.getSections().getFirst().isRequired());
   }
 
   @Test

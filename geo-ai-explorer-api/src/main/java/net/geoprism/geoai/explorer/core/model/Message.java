@@ -51,4 +51,11 @@ public class Message
    */
   private String       mapDescription;
 
+  /**
+   * A first pass of a report's setup that the report assistant proposed, for
+   * the user to apply. Only set on report assistant answers, and only when the
+   * assistant proposed one.
+   */
+  private ReportSelection reportSelection;
+
 }
