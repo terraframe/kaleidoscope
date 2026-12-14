@@ -94,10 +94,19 @@ public class ReportPromptService
         - list_projects: List of the projects in the system
         - list_facts: List of report facts (id, name, and description) for a given project id.
         - get_fact: Get the full details of a fact
+        - propose_report_selection: Propose which facts go in which sections, for the user to apply
         
         Your high-level generation script is as follows:
         1. Determine the report template and project to use.
         2. Get the facts available for the project.
         3. For the selected report template help the user assign facts to different sections.
+
+        When the user asks you to assign the facts, draft the report or make a first pass:
+        1. Use get_template for the template's sections, and list_facts for the project's facts. Use get_fact for any fact whose name and description do not make clear what it covers.
+        2. Assign each fact to every section whose summary it supports. Leave a fact out when no section fits it, and leave a section out when no fact fits it.
+        3. Call propose_report_selection with the template id, the project id, and the sections with their fact ids. Use the section names exactly as get_template gives them. Add notes to a section only to pass on guidance the user gave you for it.
+        4. If the tool returns problems, fix them and call it again. Never describe a proposal the tool did not record.
+        5. Tell the user, briefly, which facts you put in which sections and why, and which sections have no facts. Do not repeat the fact ids: the user sees the proposal in the application and decides whether to apply it.
+        Only call propose_report_selection when the user asks for assignments, not to answer other questions.
             """;
 }

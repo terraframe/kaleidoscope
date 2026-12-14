@@ -1,5 +1,7 @@
 package net.geoprism.geoai.explorer.core.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,6 +30,7 @@ import net.geoprism.geoai.explorer.core.mock.MockDataTest;
 import net.geoprism.geoai.explorer.core.model.HistoryMessage;
 import net.geoprism.geoai.explorer.core.model.HistoryMessageType;
 import net.geoprism.geoai.explorer.core.model.Message;
+import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.model.SectionData;
 
 @ExtendWith(SpringExtension.class)
@@ -110,6 +113,7 @@ public class ReportGenerationIntegrationTest extends MockDataTest
         .build();
 
     when(projectService.fetchList()).thenReturn(List.of(project));
+    when(projectService.findById(1L)).thenReturn(Optional.of(project));
 
     when(factService.fetchListByProject(anyLong())).thenReturn(List.of(cost, benefits, output, jobs));
     when(factService.findById(1L)).thenReturn(Optional.of(cost));
@@ -158,5 +162,22 @@ public class ReportGenerationIntegrationTest extends MockDataTest
     System.out.println(second.getContent());
 
     assertTrue(second.getContent().toUpperCase().contains("PELICAN"), "The assistant forgot the earlier turn: " + second.getContent());
+  }
+
+  @Test
+  public void testAssistantProposesReportSelection() throws InterruptedException, ExecutionException, TimeoutException
+  {
+    Message message = service.assistant(UUID.randomUUID().toString(), List.of(), "Make a first pass at assigning the project's facts to the template's sections.", "PLAN_EVAL", 1L);
+
+    System.out.println(message.getContent());
+
+    ReportSelection selection = message.getReportSelection();
+
+    assertNotNull(selection, "The assistant did not propose a report selection: " + message.getContent());
+    assertEquals("PLAN_EVAL", selection.getTemplateId());
+    assertEquals(1L, selection.getProjectId());
+    assertTrue(selection.getFactIds().containsAll(List.of(1L, 2L)), "Expected the cost and benefit facts in the proposal: " + selection);
+
+    System.out.println(selection);
   }
 }

@@ -11,7 +11,8 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { AichatComponent } from './aichat.component';
 import { ReportService } from '../service/report.service';
 import { provideTestApp } from '../testing/test-providers';
-import { Fact, Project } from '../models/chat.model';
+import { ChatMessage, Fact, Project } from '../models/chat.model';
+import { Confirmation } from 'primeng/api';
 import { apiBase } from '../service/url.util';
 import { Store } from '@ngrx/store';
 import { ExplorerActions } from '../state/explorer.state';
@@ -362,6 +363,79 @@ describe('AichatComponent', () => {
 
     expect(buttons.length).toBe(1);
     expect(buttons[0].closest('.message')!.id).toBe(component.chatMessageElementId('b'));
+  });
+
+  describe('Apply to report setup', () => {
+    const sections = () => TEMPLATES.find((t) => t.id === 'PLAN_EVAL_234')!.sections;
+
+    function proposalMessage(): ChatMessage {
+      return {
+        id: 'p',
+        sender: 'system',
+        text: 'Here is a first pass.',
+        mappable: false,
+        purpose: 'standard',
+        statements: [],
+        reportSelection: {
+          templateId: 'PLAN_EVAL_234',
+          projectId: 1,
+          factIds: [101, 102],
+          sectionFacts: { [sections()[0].name]: [101, 102], [sections()[1].name]: [102] },
+          sectionNotes: { [sections()[1].name]: 'Use 2023 price levels.' },
+        },
+      };
+    }
+
+    function applyButtons(): HTMLElement[] {
+      return Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.mappable-actions p-button')).filter((b) =>
+        b.textContent?.includes('Apply to report setup')
+      );
+    }
+
+    it('is offered only on report chat answers that carry a proposal', () => {
+      startReport();
+      component.activeConversation!.messages = [
+        proposalMessage(),
+        { id: 'n', sender: 'system', text: 'No proposal.', mappable: false, purpose: 'standard', statements: [] },
+      ];
+      (component as any).refreshRenderedMessages();
+      fixture.detectChanges();
+
+      expect(applyButtons().length).toBe(1);
+      expect(applyButtons()[0].closest('.message')!.id).toBe(component.chatMessageElementId('p'));
+    });
+
+    it('applies a proposal to an empty setup without asking, as a copy', () => {
+      const report = startReport(null, null);
+      const message = proposalMessage();
+      const confirm = spyOn((component as any).confirmationService, 'confirm');
+
+      component.applyReportSelection(new Event('click'), message);
+
+      expect(confirm).not.toHaveBeenCalled();
+      expect(report).toEqual(message.reportSelection!);
+
+      // Editing the setup afterwards leaves the proposal as it was
+      report.sectionFacts[sections()[0].name].pop();
+      expect(message.reportSelection!.sectionFacts[sections()[0].name]).toEqual([101, 102]);
+    });
+
+    it('asks before replacing assignments the user made', () => {
+      const report = startReport();
+      report.factIds = [201];
+      report.sectionFacts = { [sections()[2].name]: [201] };
+
+      const confirm = spyOn((component as any).confirmationService, 'confirm');
+      component.applyReportSelection(new Event('click'), proposalMessage());
+
+      expect(confirm).toHaveBeenCalled();
+      expect(report.factIds).toEqual([201]);
+
+      (confirm.calls.mostRecent().args[0] as Confirmation).accept!();
+
+      expect(report.factIds).toEqual([101, 102]);
+      expect(report.sectionFacts[sections()[2].name]).toBeUndefined();
+    });
   });
 
   describe('View on Map', () => {

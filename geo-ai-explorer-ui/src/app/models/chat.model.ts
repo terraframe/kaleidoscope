@@ -5,6 +5,7 @@
  * for full license information.
  */
 import { GeoObject } from './geoobject.model';
+import { ReportSelection } from './report.model';
 
 export interface ChatMessage {
   id: string;
@@ -32,6 +33,14 @@ export interface ChatMessage {
    * showing it inline with the response.
    */
   reasoning?: string;
+
+  /**
+   * A first pass of the report's setup that the report assistant proposed,
+   * already checked by the server. The message offers to apply it to the
+   * report setup panel. Only on report assistant answers.
+   */
+  reportSelection?: ReportSelection | null;
+
   /**
    * Set only while `loading` is true, on the placeholder message created
    * for an in-flight chat/prompt job. Points at that job's status endpoint
@@ -55,6 +64,7 @@ export interface ServerChatResponse {
   reasoning?: string;
   statements: string[];
   mapStatement?: string | null;
+  reportSelection?: ReportSelection | null;
 }
 
 export interface TypeSummary {

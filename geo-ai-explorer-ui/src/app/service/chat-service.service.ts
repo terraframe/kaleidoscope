@@ -161,6 +161,7 @@ export class ChatService {
       reasoning: response.reasoning,
       statements: response.statements,
       mapStatement: response.mapStatement ?? null,
+      reportSelection: response.reportSelection ?? null,
     };
   }
 }

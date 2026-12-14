@@ -28,6 +28,7 @@ import {
   faMagnifyingGlassChart,
   faFileLines,
   faLightbulb,
+  faListCheck,
 } from '@fortawesome/free-solid-svg-icons';
 
 import { ChatService } from '../service/chat-service.service';
@@ -143,6 +144,7 @@ export class AichatComponent {
   public explorationChatIcon = faMagnifyingGlassChart;
   public reportChatIcon = faFileLines;
   public factIcon = faLightbulb;
+  public applySelectionIcon = faListCheck;
 
   private store = inject(Store);
 
@@ -795,6 +797,7 @@ export class AichatComponent {
             reasoning: response.reasoning,
             statements: response.statements ?? [],
             mapStatement: response.mapStatement ?? null,
+            reportSelection: response.reportSelection ?? null,
             pendingStatusUrl: undefined,
           });
 
@@ -1161,6 +1164,51 @@ export class AichatComponent {
     return this.isReportSetupIncomplete(this.activeConversation)
       ? 'Describe your report...'
       : 'Ask the report assistant...';
+  }
+
+  /**
+   * Replaces the report setup with the selection the report assistant
+   * proposed in a message, after asking when that would discard the user's
+   * own assignments or notes.
+   */
+  applyReportSelection(event: Event, message: ChatMessage): void {
+    const report = this.activeReport;
+    const proposal = message.reportSelection;
+
+    if (!report || !proposal) {
+      return;
+    }
+
+    const apply = () => {
+      report.templateId = proposal.templateId;
+      report.projectId = proposal.projectId;
+      report.factIds = [...proposal.factIds];
+      report.sectionFacts = Object.fromEntries(
+        Object.entries(proposal.sectionFacts).map(([name, ids]) => [name, [...ids]])
+      );
+      report.sectionNotes = { ...proposal.sectionNotes };
+
+      this.saveConversations();
+    };
+
+    const hasWork =
+      report.factIds.length > 0 || Object.values(report.sectionNotes).some((notes) => notes.trim().length > 0);
+
+    if (!hasWork) {
+      apply();
+      return;
+    }
+
+    this.confirmationService.confirm({
+      target: event.currentTarget as EventTarget,
+      header: 'Replace report setup?',
+      message: "This replaces the report's facts, section assignments and notes with the assistant's proposal.",
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: 'Replace',
+      rejectLabel: 'Cancel',
+      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      accept: apply,
+    });
   }
 
   private normalizeReportSelection(selection: Partial<ReportSelection> | undefined): ReportSelection {

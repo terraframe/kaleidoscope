@@ -309,7 +309,7 @@ public class BedrockService
    */
   public Message assistant(String sessionId, List<HistoryMessage> history, String inputText, String templateId, Long projectId) throws InterruptedException, ExecutionException, TimeoutException
   {
-    String response = invokeHarness( //
+    HarnessResult result = invokeHarness( //
         properties.getChatAgentHarnessArn(), //
         properties.getChatAgentHarnessEndpoint(), //
         UUID.randomUUID().toString(), //
@@ -317,11 +317,18 @@ public class BedrockService
         HarnessHistory.toHarnessMessages(history, inputText), //
         reportModel(), //
         toolService.getReportTools(), //
-        LocationHandles.NONE).text();
+        LocationHandles.NONE);
 
     Message message = new Message();
-    message.setContent(response);
+    message.setContent(result.text());
     message.setSessionId(sessionId);
+
+    // When the assistant proposed more than once, the last proposal stands
+    result.toolResponses().stream() //
+        .map(ToolResponse::getReportSelection) //
+        .filter(selection -> selection != null) //
+        .reduce((first, second) -> second) //
+        .ifPresent(message::setReportSelection);
 
     return message;
   }
@@ -393,6 +400,14 @@ public class BedrockService
       ToolResponse response = toolService.execute(call.name(), input);
 
       return new ToolExecution(call, HarnessToolUseStatus.SUCCESS, response, handles.shorten(response.getText()));
+    }
+    catch (ToolInputException e)
+    {
+      log.info("Inline tool {} rejected its input: {}", call.name(), e.getMessage());
+
+      ToolResponse response = ToolResponse.builder().name(call.name()).text("Tool error: " + e.getMessage()).build();
+
+      return new ToolExecution(call, HarnessToolUseStatus.ERROR, response, handles.shorten(response.getText()));
     }
     catch (Exception e)
     {
