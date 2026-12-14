@@ -104,8 +104,6 @@ describe('ReportSetupComponent', () => {
     component.selectProject(1);
     const [first, second] = component.selectedTemplate!.sections;
     const fact = component.availableReportFacts[0];
-    const before = component.requiredSectionCoverage.covered;
-
     component.assignFactToSection(first, fact.id!);
     component.assignFactToSection(second, fact.id!);
 
@@ -113,7 +111,6 @@ describe('ReportSetupComponent', () => {
     expect(component.factsInSection(second)).toEqual([fact]);
     expect(report.factIds).toEqual([fact.id!]);
     expect(component.factsAssignableToSection(first)).not.toContain(fact);
-    expect(component.requiredSectionCoverage.covered).toBe(before + 2);
 
     // Still in another section, so it stays in the report
     component.unassignFactFromSection(first, fact);
@@ -151,15 +148,12 @@ describe('ReportSetupComponent', () => {
     expect(dropdown().options[0].textContent!.trim()).toBe('No more facts');
   });
 
-  it('counts a required section with notes as covered', () => {
+  it('stores and clears section notes', () => {
     component.selectTemplate('PLAN_EVAL_234');
-    const section = component.selectedTemplate!.sections.find((s) => s.required)!;
-    const before = component.requiredSectionCoverage.covered;
+    const section = component.selectedTemplate!.sections[0];
 
     component.setSectionNotes(section, 'Use the 2023 price level throughout.');
 
-    expect(component.sectionHasContent(section)).toBeTrue();
-    expect(component.requiredSectionCoverage.covered).toBe(before + 1);
     expect(report.sectionNotes[section.name]).toBe('Use the 2023 price level throughout.');
 
     component.setSectionNotes(section, '');

@@ -103,9 +103,6 @@ public class ReportTemplateGenerationService
           Quote the excerpt closely. Convert tables to GitHub-flavored markdown tables and keep their titles and
           footnotes. Replace figures with a one-line placeholder such as "[Figure 31: Riparian habitat change over time]".
           If no example report covers the section, write "No example available" and add an issue.
-        - required: true if the references mandate the content for every report of this kind. false if it applies only
-          to some study types or project conditions, or if the examples show it is commonly omitted. Explain each
-          false value in the issues.
 
         Order the sections the way a reader would expect them: overview or framework first, then the main analyses, then
         supporting or optional material.
@@ -131,7 +128,7 @@ public class ReportTemplateGenerationService
               }
             ],
             "sections": [
-              { "name": "...", "summary": "...", "example": "...", "required": true }
+              { "name": "...", "summary": "...", "example": "..." }
             ]
           },
           "issues": [
@@ -146,7 +143,6 @@ public class ReportTemplateGenerationService
           different terminology, evaluation categories, or dates).
         - Superseded documents, and documents you found but could not read.
         - Requirements that depend on study type (for example, flood risk management vs. ecosystem restoration).
-        - Every section marked required: false, and why.
         - Anything ambiguous in the references that affects how sections are defined, including conflicts between them.
 
         Never invent requirements, citations or links. If you are unsure about something, say so in the issues.

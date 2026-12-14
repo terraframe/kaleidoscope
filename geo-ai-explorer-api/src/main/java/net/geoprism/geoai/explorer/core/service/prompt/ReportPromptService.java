@@ -84,7 +84,6 @@ public class ReportPromptService
         Your job is not to generate the report itself, just answer questions they might have what a report needs.  
         A report is generated based on a project, a report template, and approved segments of data called facts.
         The report template will include an array of sections.  Each section will have a description of the types of information which should be included in that section and an actual example from a previous report.
-        Each section also has a 'required' flag. Required sections must be included in the report; if no facts covers a required section, tell the user and ask how to proceed rather than inventing content. Optional sections may be omitted when no relevant facts are assigned.
         The examples come from a different project: use them for structure, tone and level of detail only.
         Based on the sections in the report template help the user assign different facts to a section.
         Facts are grouped by projects.
