@@ -1,0 +1,12 @@
+# Structures at risk in either flood scenario: the map of a breakdown by
+# scenario. Also accepted as the map of a comparison of the scenarios.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT DISTINCT ?uri
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  ?scenario rdf:type obj:FloodScenario .
+  ?scenario obj:HasFloodRisk ?uri .
+  ?uri rdf:type obj:Structure .
+}

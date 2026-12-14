@@ -27,6 +27,14 @@ export interface ChatMessage {
   mapStatement?: string | null;
 
   /**
+   * One sentence from the chat agent saying which locations the map
+   * statement shows, such as "Structures at risk under No Mitigation but not
+   * the Combo Plan". Shown as the tooltip of the View on Map button; absent
+   * on older messages.
+   */
+  mapDescription?: string | null;
+
+  /**
    * Optional chain-of-thought / rationale the model produced alongside its
    * answer. When present, the UI surfaces it via a hover popup instead of
    * showing it inline with the response.
@@ -55,6 +63,7 @@ export interface ServerChatResponse {
   reasoning?: string;
   statements: string[];
   mapStatement?: string | null;
+  mapDescription?: string | null;
 }
 
 export interface TypeSummary {

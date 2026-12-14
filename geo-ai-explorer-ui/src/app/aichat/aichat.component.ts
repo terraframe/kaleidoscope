@@ -795,6 +795,7 @@ export class AichatComponent {
             reasoning: response.reasoning,
             statements: response.statements ?? [],
             mapStatement: response.mapStatement ?? null,
+            mapDescription: response.mapDescription ?? null,
             pendingStatusUrl: undefined,
           });
 

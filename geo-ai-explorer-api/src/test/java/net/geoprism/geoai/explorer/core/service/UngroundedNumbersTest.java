@@ -65,6 +65,32 @@ public class UngroundedNumbersTest
   }
 
   @Test
+  public void acceptsProductsAndMeans()
+  {
+    List<String> conversation = List.of("The study area has 1,250 structures, each worth $85,000 on average.", "And the two scenarios? No mitigation is $467,563,661.16 and combo plan $39,189,818.01.");
+
+    assertTrue(UngroundedNumbers.find("Together the structures are worth $106,250,000.", conversation, List.of()).isEmpty(), "product");
+    assertTrue(UngroundedNumbers.find("On average a scenario puts $253,376,739.59 at risk.", conversation, List.of()).isEmpty(), "mean");
+  }
+
+  @Test
+  public void acceptsTheQuestionsSingleDigits()
+  {
+    List<String> history = List.of("The no mitigation scenario puts 3,668 people at risk.");
+
+    assertTrue(UngroundedNumbers.find("That is 1,222.67 people per evacuation route.", "Split that across 3 evacuation routes.", history, List.of()).isEmpty(), "division by a digit of the question");
+    assertTrue(UngroundedNumbers.find("Doubled, that is 7,336 people.", "What if it were 2 times as many?", history, List.of()).isEmpty(), "product with a digit of the question");
+  }
+
+  @Test
+  public void doesNotUseSingleDigitsOutsideTheQuestion()
+  {
+    List<String> history = List.of("Option 3 puts 3,668 people at risk.");
+
+    assertEquals(List.of("1,222.67"), UngroundedNumbers.find("That is 1,222.67 people per route.", "How many per route?", history, List.of()));
+  }
+
+  @Test
   public void doesNotCombinePromptNumbers()
   {
     List<String> prompt = List.of("For example, 1,000 versus 50.");

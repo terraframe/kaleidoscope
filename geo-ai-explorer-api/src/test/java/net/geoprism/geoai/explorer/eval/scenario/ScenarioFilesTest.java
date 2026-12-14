@@ -68,6 +68,13 @@ public class ScenarioFilesTest
           assertTrue(ReferenceQueries.exists(expect.numbers().ref()), where + ": no reference query " + expect.numbers().ref());
           assertTrue(Set.of("all", "any").contains(expect.numbers().match()), where + ": match must be all or any");
         }
+
+        for (String ref : expect.mapObjects())
+        {
+          assertTrue(ReferenceQueries.exists(ref), where + ": no reference query " + ref);
+          assertTrue(QueryFactory.create(ReferenceQueries.text(ref)).getResultVars().contains("uri"), where + ": " + ref + " must select ?uri");
+          assertTrue(Boolean.TRUE.equals(expect.mapStatement()), where + ": mapObjects needs mapStatement: true");
+        }
       }
     }));
   }

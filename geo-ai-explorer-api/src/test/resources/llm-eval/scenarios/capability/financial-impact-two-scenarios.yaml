@@ -1,0 +1,15 @@
+description: >
+  Financial impact of "the two flood scenarios": a breakdown by scenario, not a
+  comparison, so it gets a map statement. Naming both scenarios was read as a
+  comparison after the prompt was taught that comparisons get no map statement
+  (repro/financial-impact-leaked-tool-call turn 1, 0 of 3). See also
+  compare-and-contrast.
+tags: [capability, single-turn, financial, map-statement]
+turns:
+  - user: What is the financial impact of the two flood scenarios?
+    expect:
+      ambiguous: false
+      toolCalled: query
+      sparqlValid: true
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue, contentsValue], orColumns: [totalValue] }
+      mapStatement: true

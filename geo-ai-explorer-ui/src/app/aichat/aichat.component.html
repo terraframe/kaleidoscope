@@ -387,7 +387,12 @@
                         }
 
                         @if (isMappable(msg)) {
-                          <p-button (onClick)="mapIt(msg)">
+                          <p-button
+                            (onClick)="mapIt(msg)"
+                            [pTooltip]="msg.mapDescription ?? undefined"
+                            [tooltipDisabled]="!msg.mapDescription"
+                            tooltipPosition="top"
+                          >
                             <fa-icon [icon]="mapIcon"></fa-icon>
                             View on Map
                           </p-button>

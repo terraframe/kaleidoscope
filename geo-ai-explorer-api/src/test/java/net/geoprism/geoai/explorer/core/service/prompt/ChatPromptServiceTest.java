@@ -30,7 +30,7 @@ public class ChatPromptServiceTest
    */
   // Includes the NSI occupancy type taxonomy (SharedPrompt.spnOccupancyTypes),
   // about 4,500 chars of it.
-  private static final int SPN_CHAT_PROMPT_BUDGET          = 31_000;
+  private static final int SPN_CHAT_PROMPT_BUDGET          = 32_000;
 
   private static final int KALEIDOSCOPE_CHAT_PROMPT_BUDGET = 28_500;
 
@@ -118,6 +118,37 @@ public class ChatPromptServiceTest
     assertTrue(!section.contains("geo:asWKT"), "The executed-query aggregate example must not fetch geometries");
   }
 
+  /**
+   * Every query example names the graph: the model copies examples, and an
+   * example without FROM teaches it to query the default graph, which has no
+   * data. A query example starts at its PREFIX lines; its first SELECT must
+   * have a FROM or GRAPH clause before its WHERE.
+   */
+  @Test
+  public void testEveryQueryExampleNamesTheGraph()
+  {
+    for (String prompt : new String[] { spnChatPrompt(), spnSectionedChatPrompt(), kaleidoscopeChatPrompt() })
+    {
+      String[] examples = prompt.split("PREFIX rdf:");
+
+      for (int i = 1; i < examples.length; i++)
+      {
+        String example = examples[i];
+        int select = example.indexOf("SELECT");
+        int where = example.indexOf("WHERE", Math.max(select, 0));
+
+        if (select == -1 || where == -1)
+        {
+          continue;
+        }
+
+        String head = example.substring(select, where);
+
+        assertTrue(head.contains("FROM <") || head.contains("FROM NAMED") || example.substring(where, Math.min(example.length(), where + 200)).contains("GRAPH"), "A query example does not name the graph:\n" + example.substring(0, Math.min(example.length(), where + 200)));
+      }
+    }
+  }
+
   @Test
   public void testPromptSizeBudget()
   {
@@ -140,6 +171,7 @@ public class ChatPromptServiceTest
       assertTrue(prompt.contains("5. Write the response in the sections described below."));
       assertTrue(prompt.contains("### ANSWER"));
       assertTrue(prompt.contains("### MAP_STATEMENT"));
+      assertTrue(prompt.contains("### MAP_DESCRIPTION"));
       assertTrue(prompt.contains("You may format the ANSWER section with markdown."));
       assertTrue(!prompt.contains("JSON object"), "The sectioned prompt still describes a JSON response");
       assertTrue(!prompt.contains("the text field"), "The sectioned prompt still refers to the text field");

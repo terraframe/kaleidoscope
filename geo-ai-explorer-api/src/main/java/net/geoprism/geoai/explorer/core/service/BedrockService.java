@@ -237,6 +237,7 @@ public class BedrockService
     message.setAmbiguous(response.getAmbiguous());
     message.setLocation(response.getLocation());
     message.setMapStatement(mapStatement);
+    message.setMapDescription(mapStatement != null ? response.getMapDescription() : null);
     message.setMappable(mapStatement != null);
     message.setStatements(result.toolResponses()
         .stream() //
@@ -253,7 +254,7 @@ public class BedrockService
   /**
    * An answer given without running any tool can only restate numbers it was
    * given (by the conversation, the question or the prompt), or combine those
-   * of the conversation. Throws when it
+   * of the conversation and the question's single digits. Throws when it
    * holds one from nowhere, so that ChatService retries the turn instead of
    * showing invented figures. A turn that ran a tool is not checked: its
    * answer may be derived from the tool's output.
@@ -265,15 +266,14 @@ public class BedrockService
       return;
     }
 
-    List<String> conversation = new ArrayList<>();
-    conversation.add(inputText);
+    List<String> earlier = new ArrayList<>();
 
     if (history != null)
     {
-      history.stream().filter(m -> m != null).forEach(m -> conversation.add(m.getContent()));
+      history.stream().filter(m -> m != null).forEach(m -> earlier.add(m.getContent()));
     }
 
-    List<String> ungrounded = UngroundedNumbers.find(content, conversation, List.of(chatPromptService.getPrompt()));
+    List<String> ungrounded = UngroundedNumbers.find(content, inputText, earlier, List.of(chatPromptService.getPrompt()));
 
     if (!ungrounded.isEmpty())
     {

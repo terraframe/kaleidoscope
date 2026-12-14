@@ -1,0 +1,13 @@
+# Structures whose flood risk differs between the two scenarios: at risk in
+# one but not the other. The map of a comparison of the scenarios.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX obj: <https://spn.geoprism.net#>
+
+SELECT DISTINCT ?uri
+FROM <https://spn.geoprism.net/spn>
+WHERE {
+  ?uri rdf:type obj:Structure .
+  BIND(EXISTS { ?a rdf:type obj:FloodScenario ; obj:GeoObject-code "1" ; obj:HasFloodRisk ?uri } AS ?in1)
+  BIND(EXISTS { ?b rdf:type obj:FloodScenario ; obj:GeoObject-code "2" ; obj:HasFloodRisk ?uri } AS ?in2)
+  FILTER(?in1 != ?in2)
+}

@@ -1,0 +1,21 @@
+description: >
+  A user session (Dec 2026) where the third answer was the model's reasoning
+  ("Both zero. So difference is zero. ... Now answer.") with a map statement
+  written into the text, and a wrong answer: 0 people at risk at night in both
+  scenarios.
+tags: [repro, reasoning-leak, comparison]
+turns:
+  - user: How many structures are in the Upper Guadalupe River study area?
+    expect:
+      toolCalled: query
+  - user: How many people are in study area 1 at night?
+    expect:
+      toolCalled: query
+      numbers: { ref: population-by-category, columns: [nightTotal] }
+  - user: What's the difference in affected population if we implement the combo plan?
+    expect:
+      ambiguous: false
+      toolCalled: query
+      numbers: { ref: population-at-risk-by-scenario, columns: [nightAtRisk], orColumns: [dayAtRisk] }
+      mapStatement: true
+      mapObjects: [structures-risk-differs-by-scenario, structures-at-risk-only-without-mitigation, structures-at-risk-in-either-scenario]
