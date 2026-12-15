@@ -70,6 +70,9 @@ public class BedrockService
 
   private static final int    MAX_RAW_EVENTS      = 200;
 
+  /** See the allowedTools comment in doInvokeHarness. */
+  private static final String ALLOWED_TOOLS       = "*";
+
   private record ToolCall(String toolUseId, String name, StringBuilder input)
   {
   }
@@ -490,6 +493,16 @@ public class BedrockService
                 .text(systemPrompt) //
                 .build()) //
             .tools(tools) //
+            /*
+             * The tools above replace the harness's own, but the harness's
+             * allowedTools still filters them. A harness configured with an
+             * allowlist (CWBI's names only its gateway tools) filters out
+             * every request tool, so the model sees no tools and cannot call
+             * any. No name or pattern matches a request tool except "*", which
+             * lifts the filter: a harness without an allowlist already
+             * behaves this way. It also exposes the harness's built-in tools.
+             */
+            .allowedTools(ALLOWED_TOOLS) //
             .model(model) //
             .messages(nextMessages);
 
