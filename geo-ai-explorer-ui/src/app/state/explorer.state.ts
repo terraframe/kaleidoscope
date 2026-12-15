@@ -35,7 +35,12 @@ export const ExplorerActions = createActionGroup({
     'Set Styles': props<{ styles: StyleConfig }>(),
     'Set Vector Layer': props<{ layer: VectorLayer }>(),
     'Set Configuration': props<Configuration>(),
-    'Set Workflow Step': props<{ step: WorkflowStep; data?: any; zoomMap?: boolean }>(),
+    'Set Workflow Step': props<{
+      step: WorkflowStep;
+      data?: any;
+      zoomMap?: boolean;
+      disambiguationCandidates?: string[];
+    }>(),
     'Append Workflow Step': props<{ step: WorkflowStep; data?: any; zoomMap?: boolean }>(),
     'Back Workflow Step': emptyProps(),
     'Clear Workflow History': emptyProps(),
@@ -76,6 +81,14 @@ export interface ExplorerStateModel {
   workflowStep: WorkflowStep;
   workflowData?: any;
   workflowHistory: WorkflowState[];
+
+  /**
+   * URIs of the options in an unresolved ambiguous chat answer, set when the
+   * user inspects one of them from the chat. While the inspected object is
+   * one of these, the inspector offers to select it (see
+   * canSelectInspectedObject). Empty otherwise.
+   */
+  disambiguationCandidates: string[];
 }
 
 export const initialState: ExplorerStateModel = {
@@ -88,6 +101,7 @@ export const initialState: ExplorerStateModel = {
   reportTemplates: [],
   workflowStep: WorkflowStep.FullScreenChat,
   workflowHistory: [],
+  disambiguationCandidates: [],
   pages: [
     {
       locations: [],
@@ -220,7 +234,7 @@ export const explorerReducer = createReducer(
   })),
 
   // Forcibly sets the workflow step, clearing all history
-  on(ExplorerActions.setWorkflowStep, (state, { step, data, zoomMap }) => {
+  on(ExplorerActions.setWorkflowStep, (state, { step, data, zoomMap, disambiguationCandidates }) => {
     let styles = state.styles;
     if (step === WorkflowStep.InspectObject && data) styles = resolveMissingStyles(state.styles, [data]);
 
@@ -233,6 +247,7 @@ export const explorerReducer = createReducer(
       workflowHistory: [],
       selectedObject: step === WorkflowStep.InspectObject && data ? data : null,
       neighbors: step === WorkflowStep.InspectObject ? state.neighbors : [],
+      disambiguationCandidates: disambiguationCandidates ?? [],
     };
   }),
 
@@ -265,6 +280,7 @@ export const explorerReducer = createReducer(
         ...state,
         workflowStep: WorkflowStep.FullScreenChat,
         workflowData: undefined,
+        disambiguationCandidates: [],
       };
     }
 
@@ -299,6 +315,7 @@ export const explorerReducer = createReducer(
       workflowData: data,
       workflowHistory: [],
       selectedObject: null,
+      disambiguationCandidates: [],
     };
   })
 );
@@ -362,6 +379,22 @@ export const getPreviousWorkflowState = createSelector(selector, (s): WorkflowSt
 
 export const getPreviousWorkflowStep = createSelector(selector, (s): WorkflowStep | undefined => {
   return s.workflowHistory.length > 0 ? s.workflowHistory[s.workflowHistory.length - 1].step : undefined;
+});
+
+/**
+ * True when the inspector should offer to select the inspected object as the
+ * answer to an ambiguous chat question: either it was reached from the
+ * disambiguation table ("View Options"), or it is one of the options of an
+ * ambiguous answer that the user opened from the chat.
+ */
+export const canSelectInspectedObject = createSelector(selector, getPreviousWorkflowStep, (s, previousStep): boolean => {
+  if (previousStep === WorkflowStep.DisambiguateObject) {
+    return true;
+  }
+
+  const uri = s.selectedObject?.properties?.uri;
+
+  return s.workflowStep === WorkflowStep.InspectObject && uri != null && s.disambiguationCandidates.includes(uri);
 });
 
 export const getPreviousWorkflowData = createSelector(selector, (s): any | undefined => {

@@ -75,7 +75,7 @@ public class SpnChatPromptService extends ChatPromptService
 
         Use FloodScenario -> HasFloodRisk -> LandParcel only for questions about the land parcels themselves, such as the number, acreage or land use of parcels at risk.
 
-        If the user asks about what Inundation scenarios are available, query obj:FloodScenario and return the results.
+        If asked which flood scenarios exist, query obj:FloodScenario and give a mapStatement of them: their geometries are the flood extents.
               """, SharedPrompt.spnOccupancyTypes());
   }
 

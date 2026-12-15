@@ -337,6 +337,8 @@
           <header class="chat-column-header">Report assistant</header>
         }
 
+        <p-menu #locationMenu [model]="locationMenuItems" [popup]="true" appendTo="body" />
+
         @if (!minimized) {
           <div class="messages">
             <ng-container>
@@ -377,7 +379,11 @@
                           <span>Reasoning</span>
                         </div>
                       }
-                      <span class="markdown-content" [innerHTML]="msg.renderedHtml"></span>
+                      <span
+                        class="markdown-content"
+                        [innerHTML]="msg.renderedHtml"
+                        (click)="onMessageContentClick($event, msg, last)"
+                      ></span>
                       <div class="action mappable-actions">
                         @if (msg.sender === 'system' && msg.statements.length) {
                           <p-button severity="secondary" (onClick)="createFact($event, msg)">

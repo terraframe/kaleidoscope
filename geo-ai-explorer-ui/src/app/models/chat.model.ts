@@ -11,6 +11,14 @@ export interface ChatMessage {
   id: string;
   sender: 'user' | 'system';
   text: string;
+
+  /**
+   * What the chat shows in place of `text`, on a user message whose text is
+   * meant for the agent rather than the reader: picking one option of an
+   * ambiguous answer sends its URI but shows its name.
+   */
+  displayText?: string;
+
   mappable: boolean;
   ambiguous?: boolean;
   location?: string;
