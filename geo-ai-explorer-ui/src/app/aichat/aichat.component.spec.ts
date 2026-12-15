@@ -19,6 +19,7 @@ import { ExplorerActions } from '../state/explorer.state';
 import { TEMPLATES } from '../testing/report-templates.fixture';
 import { By } from '@angular/platform-browser';
 import { ReportSetupComponent } from './report-setup/report-setup.component';
+import { Tooltip } from 'primeng/tooltip';
 
 const PROJECTS: Project[] = [
   { id: 1, name: 'Upper Guadalupe River GRR' },
@@ -478,6 +479,34 @@ describe('AichatComponent', () => {
 
       expect(mapButtons().length).toBe(1);
       expect(mapButtons()[0].closest('.message')!.id).toBe(component.chatMessageElementId('b'));
+    });
+
+    it('describes what the map shows in the button tooltip', () => {
+      const message = {
+        sender: 'system',
+        mappable: true,
+        purpose: 'standard',
+        statements: ['SELECT 1'],
+        mapStatement: MAP_STATEMENT,
+      };
+      setMessages([
+        { ...message, id: 'a', text: 'described', mapDescription: 'Structures at risk under No Mitigation only.' },
+        { ...message, id: 'b', text: 'older' },
+      ]);
+
+      const tooltip = (id: string): Tooltip =>
+        fixture.debugElement
+          .queryAll(By.directive(Tooltip))
+          .find(
+            (d) =>
+              d.nativeElement.textContent?.includes('View on Map') &&
+              d.nativeElement.closest('.message')?.id === component.chatMessageElementId(id)
+          )!
+          .injector.get(Tooltip);
+
+      expect(tooltip('a').content).toBe('Structures at risk under No Mitigation only.');
+      expect(tooltip('a').disabled).toBeFalse();
+      expect(tooltip('b').disabled).toBeTrue();
     });
 
     it('saves the map statement with a fact', () => {

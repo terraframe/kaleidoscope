@@ -50,7 +50,8 @@ import { CachedExplorerPages, ExplorerSessionStateService } from '../service/exp
 import { ReportService } from '../service/report.service';
 import { ChatType, ReportSelection, ReportTemplate } from '../models/report.model';
 
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MenuItem, MessageService } from 'primeng/api';
+import { Menu, MenuModule } from 'primeng/menu';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { AutoCompleteModule } from 'primeng/autocomplete';
@@ -103,6 +104,7 @@ interface RenderedChatMessage extends ChatMessage {
     ConfirmDialogModule,
     DialogModule,
     AutoCompleteModule,
+    MenuModule,
     ReportSetupComponent,
   ],
   providers: [ConfirmationService, FactService],
@@ -218,6 +220,17 @@ export class AichatComponent {
   private static readonly LOCATION_HASH_PATTERN = /^#\/internalLocationInspect\/(.+)$/;
 
   @ViewChild('chatContainer') chatContainer?: ElementRef<HTMLElement>;
+  @ViewChild('locationMenu') locationMenu?: Menu;
+
+  /** The Select / Inspect choices for the option link the user last clicked. */
+  public locationMenuItems: MenuItem[] = [];
+
+  /**
+   * The link text of each option of the ambiguous answer the user is
+   * choosing from, by URI, so a choice made in the inspector can be shown
+   * in the chat by the same name the chat gave it.
+   */
+  private disambiguationLabels = new Map<string, string>();
   @ViewChild('messageInput') messageInput?: ElementRef<HTMLTextAreaElement>;
 
   constructor(
@@ -245,9 +258,10 @@ export class AichatComponent {
         const conversation = this.activeConversation;
 
         if (conversation) {
-          conversation.draft = go.properties.uri;
-          this.saveConversations();
-          this.sendMessage();
+          const uri = go.properties.uri;
+          const label = this.disambiguationLabels.get(uri) ?? go.properties.label;
+
+          this.selectLocation(uri, label);
         }
       }
 
@@ -513,8 +527,10 @@ export class AichatComponent {
   private buildRenderedMessage(conversation: ChatConversation, message: ChatMessage): RenderedChatMessage {
     // parsedText (see chat.model.ts) is only set by parseText() (chat.state.ts);
     // messages that skip it -- the user's own text, or a loading/error
-    // placeholder -- fall back to the raw text.
-    const parsedText = message.parsedText ?? message.text ?? '';
+    // placeholder -- fall back to the raw text. A user message may carry a
+    // friendlier displayText (such as the name of an object they picked)
+    // in place of the text the agent was sent.
+    const parsedText = message.parsedText ?? message.displayText ?? message.text ?? '';
 
     return {
       ...message,
@@ -701,7 +717,7 @@ export class AichatComponent {
    * Sends the active conversation's draft, or `text` when given (which
    * leaves the draft alone).
    */
-  sendMessage(text?: string): void {
+  sendMessage(text?: string, displayText?: string): void {
     const conversation = this.activeConversation;
     const fromDraft = text == null;
 
@@ -719,6 +735,7 @@ export class AichatComponent {
       id: uuidv4(),
       sender: 'user',
       text,
+      displayText,
       mappable: false,
       loading: false,
       purpose: 'standard',
@@ -735,7 +752,7 @@ export class AichatComponent {
     const history = [...conversation.messages];
 
     conversation.messages.push(message);
-    this.updateConversationTitle(conversation, text);
+    this.updateConversationTitle(conversation, displayText ?? text);
 
     const system: ChatMessage = {
       id: uuidv4(),
@@ -797,6 +814,7 @@ export class AichatComponent {
             reasoning: response.reasoning,
             statements: response.statements ?? [],
             mapStatement: response.mapStatement ?? null,
+            mapDescription: response.mapDescription ?? null,
             reportSelection: response.reportSelection ?? null,
             pendingStatusUrl: undefined,
           });
@@ -1124,7 +1142,76 @@ export class AichatComponent {
     });
   }
 
-  private inspectLocationUri(uri: string): void {
+  /**
+   * Clicking an option of the latest, still unanswered ambiguous answer asks
+   * whether to select it right away or inspect it first. Links anywhere else
+   * are left to their href, which inspects (see handleLocationHashNavigation).
+   */
+  onMessageContentClick(event: MouseEvent, msg: RenderedChatMessage, last: boolean): void {
+    if (!msg.ambiguous || !last || this.activeConversation?.loading) {
+      return;
+    }
+
+    const anchor = (event.target as HTMLElement | null)?.closest('a');
+    const match = AichatComponent.LOCATION_HASH_PATTERN.exec(anchor?.getAttribute('href') ?? '');
+
+    if (!anchor || !match || !this.locationMenu) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const uri = decodeURIComponent(match[1]);
+    const label = anchor.textContent?.trim() || uri;
+    const options = this.locationLinks(event.currentTarget as HTMLElement);
+
+    this.locationMenuItems = [
+      // The menu covers part of the list, so the choice to use it names it.
+      { label: `Use ${label}`, command: () => this.selectLocation(uri, label) },
+      { label: 'Inspect', command: () => this.inspectLocationUri(uri, options) },
+    ];
+
+    // The menu opens beside whatever element the event names as its
+    // currentTarget: give it the link rather than the whole message.
+    if (this.locationMenu.visible) {
+      this.locationMenu.hide();
+    }
+
+    this.locationMenu.show({ currentTarget: anchor });
+  }
+
+  /** The URI and link text of each location link inside `container`. */
+  private locationLinks(container: HTMLElement): Map<string, string> {
+    const links = new Map<string, string>();
+
+    container.querySelectorAll('a').forEach((a) => {
+      const match = AichatComponent.LOCATION_HASH_PATTERN.exec(a.getAttribute('href') ?? '');
+
+      if (match) {
+        const uri = decodeURIComponent(match[1]);
+        links.set(uri, a.textContent?.trim() || uri);
+      }
+    });
+
+    return links;
+  }
+
+  /**
+   * Answers an ambiguous question with the chosen object. The agent gets its
+   * URI, which identifies it exactly; the chat shows its name.
+   */
+  private selectLocation(uri: string, label: string): void {
+    this.disambiguationLabels.clear();
+    this.sendMessage(uri, label);
+  }
+
+  /**
+   * Opens `uri` in the inspector. `options` are the options of the ambiguous
+   * answer it was picked from, if any: the inspector then offers to select
+   * whichever of them is inspected.
+   */
+  private inspectLocationUri(uri: string, options?: Map<string, string>): void {
+    this.disambiguationLabels = new Map(options ?? []);
     this.mapLoading = true;
 
     this.explorerService
@@ -1135,6 +1222,7 @@ export class AichatComponent {
             step: WorkflowStep.InspectObject,
             data: geoObject,
             zoomMap: true,
+            disambiguationCandidates: [...this.disambiguationLabels.keys()],
           })
         );
       })

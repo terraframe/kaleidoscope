@@ -44,6 +44,14 @@ public class Message
   private String       mapStatement;
 
   /**
+   * One plain-text sentence saying which locations the map statement shows,
+   * such as "Structures at risk under the No Mitigation scenario but not the
+   * Combo Plan". The UI shows it as the tooltip of the map button. Null when
+   * there is no map statement.
+   */
+  private String       mapDescription;
+
+  /**
    * A first pass of a report's setup that the report assistant proposed, for
    * the user to apply. Only set on report assistant answers, and only when the
    * assistant proposed one.

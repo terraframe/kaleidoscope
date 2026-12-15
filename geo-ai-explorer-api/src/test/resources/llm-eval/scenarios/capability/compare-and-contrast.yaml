@@ -1,0 +1,24 @@
+description: >
+  "Compare and contrast" questions about the flood scenarios. The answer lists
+  one value per scenario, like an "in each scenario" breakdown, but the map
+  shows the difference: the structures at risk in one scenario but not the
+  other (either direction, or only those the combo plan protects). The
+  structures of both scenarios are accepted too. See also compare-scenarios.
+tags: [capability, map-statement, comparison]
+turns:
+  - user: compare and contrast the structure value at risk for the different flood scenarios
+    expect:
+      ambiguous: false
+      toolCalled: query
+      sparqlValid: true
+      numbers: { ref: financial-impact-by-scenario, columns: [structureValue] }
+      mapStatement: true
+      mapObjects: [structures-risk-differs-by-scenario, structures-at-risk-only-without-mitigation, structures-at-risk-in-either-scenario]
+  - user: compare and contrast the total population at risk for the different flood scenarios
+    expect:
+      ambiguous: false
+      toolCalled: query
+      sparqlValid: true
+      numbers: { ref: population-at-risk-by-scenario, columns: [dayAtRisk], orColumns: [nightAtRisk] }
+      mapStatement: true
+      mapObjects: [structures-risk-differs-by-scenario, structures-at-risk-only-without-mitigation, structures-at-risk-in-either-scenario]

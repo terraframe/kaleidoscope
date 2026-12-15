@@ -54,11 +54,16 @@ public class SectionedResponseFormat implements ResponseFormat
 
   private static final String MAP_STATEMENT = "MAP_STATEMENT";
 
+  private static final String MAP_DESCRIPTION = "MAP_DESCRIPTION";
+
+  /** A markdown link, [label](target): the description keeps only the label. */
+  private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[([^\\]]*)\\]\\([^)]*\\)");
+
   /**
    * A section header line, such as "### AMBIGUOUS". Tolerates other header
    * levels, bold markers, a trailing colon, and the camel case field names.
    */
-  private static final Pattern HEADER       = Pattern.compile("(?im)^[ \\t]*#{1,6}[ \\t]*\\**[ \\t]*(ANSWER|AMBIGUOUS|LOCATION|MAP_?STATEMENT)[ \\t]*\\**[ \\t]*:?[ \\t]*$");
+  private static final Pattern HEADER       = Pattern.compile("(?im)^[ \\t]*#{1,6}[ \\t]*\\**[ \\t]*(ANSWER|AMBIGUOUS|LOCATION|MAP_?STATEMENT|MAP_?DESCRIPTION)[ \\t]*\\**[ \\t]*:?[ \\t]*$");
 
   /**
    * An ANSWER header anywhere, not only at the start of a line.
@@ -105,7 +110,7 @@ public class SectionedResponseFormat implements ResponseFormat
   public String outputContract()
   {
     return """
-        Your final response uses exactly these four section headers, each on its own line, in this order:
+        Your final response uses exactly these five section headers, each on its own line, in this order:
 
         ### ANSWER
         The answer shown to the user, formatted as markdown. All of the rules for your final response below apply to this section. Do not use ### headers inside the answer.
@@ -115,11 +120,14 @@ public class SectionedResponseFormat implements ResponseFormat
         The name of the ambiguous location, or the word none.
         ### MAP_STATEMENT
         The mapStatement, or the word none.
+        ### MAP_DESCRIPTION
+        The mapDescription, or the word none.
 
         - AMBIGUOUS: true only when the name resolution tool returned more than one plausible match (see the name_resolution rules) and you are asking the user to choose between them. Otherwise false.
         - LOCATION: the name of the ambiguous location. Required when AMBIGUOUS is true. Write none otherwise.
-        - MAP_STATEMENT: the mapStatement described in the 'Map Statement' section. Required when your answer lists, describes or was computed from locations and the result is not ambiguous. Write none otherwise, or for a question that compares or contrasts results (see the 'Map Statement' section).
-        - Write nothing before ### ANSWER and nothing after the MAP_STATEMENT section.""";
+        - MAP_STATEMENT: the mapStatement, when the 'Map Statement' section says to give one. Write none otherwise.
+        - MAP_DESCRIPTION: the mapDescription (see the 'Map Statement' section) when there is a mapStatement. Write none otherwise.
+        - Write nothing before ### ANSWER and nothing after the MAP_DESCRIPTION section.""";
   }
 
   @Override
@@ -264,6 +272,7 @@ public class SectionedResponseFormat implements ResponseFormat
     response.setAmbiguous(parseBoolean(sections.get(AMBIGUOUS)));
     response.setLocation(parseOptional(sections.get(LOCATION)));
     response.setMapStatement(parseStatement(sections.get(MAP_STATEMENT)));
+    response.setMapDescription(parseDescription(sections.get(MAP_DESCRIPTION)));
 
     return response;
   }
@@ -296,6 +305,11 @@ public class SectionedResponseFormat implements ResponseFormat
     if (name.equals("MAPSTATEMENT"))
     {
       return MAP_STATEMENT;
+    }
+
+    if (name.equals("MAPDESCRIPTION"))
+    {
+      return MAP_DESCRIPTION;
     }
 
     return name;
@@ -334,6 +348,26 @@ public class SectionedResponseFormat implements ResponseFormat
   private static boolean isNone(String value)
   {
     return value.toLowerCase(Locale.ROOT).matches("none\\W*|n/a\\W*|null\\W*");
+  }
+
+  /**
+   * The map description as plain text for a tooltip: links become their
+   * labels, and bold and code markers are removed (not underscores, which
+   * codes use).
+   */
+  static String parseDescription(String value)
+  {
+    String text = parseOptional(value);
+
+    if (text == null)
+    {
+      return null;
+    }
+
+    text = MARKDOWN_LINK.matcher(text).replaceAll("$1");
+    text = text.replaceAll("\\*\\*|`", "").replaceAll("\\s+", " ").trim();
+
+    return text.isEmpty() ? null : text;
   }
 
   private static String parseStatement(String value)

@@ -56,7 +56,8 @@ public class StructuredJsonResponseFormat implements ResponseFormat
         - text: The answer shown to the user, formatted as markdown. All of the rules for your final response below apply to this field.
         - ambiguous: true only when the name resolution tool returned more than one plausible match (see the name_resolution rules) and you are asking the user to choose between them. Otherwise false.
         - location: Optional. Name of the ambiguous location. Must be specified if ambiguous is true.
-        - mapStatement: Optional. The SPARQL statement that lets the user visually audit your answer on a map, as described in the 'Map Statement' section. Required when your answer lists, describes or was computed from locations and the result is not ambiguous. Omit it otherwise, or for a question that compares or contrasts results (see the 'Map Statement' section).
+        - mapStatement: Optional. The mapStatement, when the 'Map Statement' section says to give one. Omit it otherwise.
+        - mapDescription: Optional. The mapDescription (see the 'Map Statement' section) when there is a mapStatement. Omit it otherwise.
         - reasoning: Optional. Brief notes on how you produced the answer, such as the calculations you performed. Never put any part of the answer itself here.""";
   }
 
@@ -88,7 +89,11 @@ public class StructuredJsonResponseFormat implements ResponseFormat
                     .build()) //
                 .putDocument("mapStatement", Document.mapBuilder() //
                     .putString("type", "string") //
-                    .putString("description", "Optional. The SPARQL statement that lets the user visually audit your answer on a map, as described in the 'Map Statement' section. Required when your answer lists, describes or was computed from locations and the result is not ambiguous. Omit it otherwise, or for a question that compares or contrasts results (see the 'Map Statement' section).") //
+                    .putString("description", "Optional. The mapStatement, when the 'Map Statement' section says to give one. Omit it otherwise.") //
+                    .build()) //
+                .putDocument("mapDescription", Document.mapBuilder() //
+                    .putString("type", "string") //
+                    .putString("description", "Optional. The mapDescription (see the 'Map Statement' section) when there is a mapStatement. Omit it otherwise.") //
                     .build()) //
                 .putDocument("reasoning", Document.mapBuilder() //
                     .putString("type", "string") //

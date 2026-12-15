@@ -82,6 +82,59 @@ public class SectionedResponseFormatTest
   }
 
   @Test
+  public void testParseMapDescription()
+  {
+    PromptResponse response = parse("""
+        ### ANSWER
+        The combo plan protects 765 structures.
+        ### AMBIGUOUS
+        false
+        ### LOCATION
+        none
+        ### MAP_STATEMENT
+        SELECT ?uri ?wkt FROM <GRAPH> WHERE { ?uri obj:LocatedIn loc:1 . }
+        ### MAP_DESCRIPTION
+        Structures at risk under the **No Mitigation** scenario but not the [Combo Plan](loc:1), code `CEMVK_RR_03`.
+        """);
+
+    assertEquals("Structures at risk under the No Mitigation scenario but not the Combo Plan, code CEMVK_RR_03.", response.getMapDescription());
+    assertFalse(response.getMapStatement().contains("MAP_DESCRIPTION"), response.getMapStatement());
+    assertFalse(response.getMapStatement().contains("Structures at risk"), response.getMapStatement());
+  }
+
+  @Test
+  public void testParseMapDescriptionNoneOrMissing()
+  {
+    PromptResponse none = parse("""
+        ### ANSWER
+        Hello.
+        ### AMBIGUOUS
+        false
+        ### LOCATION
+        none
+        ### MAP_STATEMENT
+        none
+        ### MAP_DESCRIPTION
+        none
+        """);
+
+    assertNull(none.getMapDescription());
+
+    PromptResponse missing = parse("""
+        ### ANSWER
+        Hello.
+        ### AMBIGUOUS
+        false
+        ### LOCATION
+        none
+        ### MAP_STATEMENT
+        none
+        """);
+
+    assertNull(missing.getMapDescription());
+  }
+
+  @Test
   public void testExpandedMapStatementPassesValidation()
   {
     PromptResponse response = parse("""

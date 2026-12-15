@@ -22,6 +22,7 @@ import org.apache.jena.query.QueryFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import net.geoprism.geoai.explorer.core.service.GraphQueryService;
 import net.geoprism.geoai.explorer.core.service.ToolService;
 import net.geoprism.geoai.explorer.core.service.UngroundedNumbersException;
 import net.geoprism.geoai.explorer.core.service.format.SectionedResponseFormat;
@@ -478,6 +479,13 @@ public class Scorer
       }
     }
 
+    // map-objects: the map statement, run the way the map runs it, returns
+    // exactly the reference query's objects
+    if (!expect.mapObjects().isEmpty() && turn.getError() == null && turn.getMapStatement() != null)
+    {
+      checks.add(mapObjectsCheck(expect.mapObjects(), turn.getMapStatement()));
+    }
+
     // ambiguous: the response's flag, which the UI uses to show a picker
     if (expect.ambiguous() != null && turn.getError() == null)
     {
@@ -715,4 +723,44 @@ public class Scorer
   {
     return value == Math.rint(value) && Math.abs(value) < 1e15 ? String.format(Locale.ROOT, "%,d", (long) value) : String.format(Locale.ROOT, "%,.2f", value);
   }
+
+  /**
+   * Runs a map statement through the projection the map applies to it
+   * (GraphQueryService.normalizeLocationStatement) and compares the objects it
+   * returns with those of each reference query: it passes when they are
+   * exactly those of one.
+   */
+  private CheckResult mapObjectsCheck(List<String> refs, String mapStatement)
+  {
+    java.util.Set<String> actual;
+
+    try
+    {
+      actual = references.urisOf(new GraphQueryService().normalizeLocationStatement(mapStatement));
+    }
+    catch (RuntimeException e)
+    {
+      return CheckResult.of("map-objects", DATA, FAIL, "The map statement failed on the test data: " + abbreviate(String.valueOf(e.getMessage()), 200));
+    }
+
+    List<String> differences = new ArrayList<>();
+
+    for (String ref : refs)
+    {
+      java.util.Set<String> expected = references.uris(ref);
+
+      if (actual.equals(expected))
+      {
+        return CheckResult.of("map-objects", DATA, PASS, null);
+      }
+
+      long missing = expected.stream().filter(uri -> !actual.contains(uri)).count();
+      long extra = actual.stream().filter(uri -> !expected.contains(uri)).count();
+
+      differences.add(ref + " has " + expected.size() + ": " + missing + " missing, " + extra + " extra");
+    }
+
+    return CheckResult.of("map-objects", DATA, FAIL, "The map shows " + actual.size() + " object(s); " + String.join("; ", differences));
+  }
+
 }

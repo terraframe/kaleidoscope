@@ -337,6 +337,8 @@
           <header class="chat-column-header">Report assistant</header>
         }
 
+        <p-menu #locationMenu [model]="locationMenuItems" [popup]="true" appendTo="body" />
+
         @if (!minimized) {
           <div class="messages">
             <ng-container>
@@ -377,7 +379,11 @@
                           <span>Reasoning</span>
                         </div>
                       }
-                      <span class="markdown-content" [innerHTML]="msg.renderedHtml"></span>
+                      <span
+                        class="markdown-content"
+                        [innerHTML]="msg.renderedHtml"
+                        (click)="onMessageContentClick($event, msg, last)"
+                      ></span>
                       <div class="action mappable-actions">
                         @if (msg.sender === 'system' && msg.statements.length) {
                           <p-button severity="secondary" (onClick)="createFact($event, msg)">
@@ -394,7 +400,12 @@
                         }
 
                         @if (isMappable(msg)) {
-                          <p-button (onClick)="mapIt(msg)">
+                          <p-button
+                            (onClick)="mapIt(msg)"
+                            [pTooltip]="msg.mapDescription ?? undefined"
+                            [tooltipDisabled]="!msg.mapDescription"
+                            tooltipPosition="top"
+                          >
                             <fa-icon [icon]="mapIcon"></fa-icon>
                             View on Map
                           </p-button>

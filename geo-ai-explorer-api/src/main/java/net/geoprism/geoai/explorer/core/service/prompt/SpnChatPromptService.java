@@ -75,7 +75,7 @@ public class SpnChatPromptService extends ChatPromptService
 
         Use FloodScenario -> HasFloodRisk -> LandParcel only for questions about the land parcels themselves, such as the number, acreage or land use of parcels at risk.
 
-        If the user asks about what Inundation scenarios are available, query obj:FloodScenario and return the results.
+        If asked which flood scenarios exist, query obj:FloodScenario and give a mapStatement of them: their geometries are the flood extents.
               """, SharedPrompt.spnOccupancyTypes());
   }
 
@@ -101,7 +101,7 @@ public class SpnChatPromptService extends ChatPromptService
 
         Q: How many land parcels are at risk under the No Mitigation scenario?
 
-        Query you execute with the query tool. It only needs to count, so it does not fetch geometries:
+        Executed query. It only counts, so it fetches no geometries:
 
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
         PREFIX obj: <%1$s>
@@ -142,6 +142,31 @@ public class SpnChatPromptService extends ChatPromptService
         }
 
         Likewise, for "How many people are in the project area with a code of "1"?" the mapStatement returns the obj:Structure objects whose populations were summed, selecting both pop2pm values.
+
+        For "What is the structure value at risk in each flood scenario?" the mapStatement returns the structures at risk in both scenarios. For "Compare and contrast the population at risk for the different flood scenarios" it returns only the structures at risk in one scenario but not the other. Test each scenario in its own EXISTS:
+
+        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+        PREFIX obj: <%1$s>
+
+        SELECT DISTINCT ?uri ?type ?code ?label ?wkt ?under65 ?over65
+        FROM <%2$s>
+        WHERE {
+          ?uri rdf:type obj:Structure .
+          BIND(EXISTS { ?a rdf:type obj:FloodScenario ; obj:GeoObject-code "1" ; obj:HasFloodRisk ?uri } AS ?in1)
+          BIND(EXISTS { ?b rdf:type obj:FloodScenario ; obj:GeoObject-code "2" ; obj:HasFloodRisk ?uri } AS ?in2)
+          FILTER(?in1 != ?in2)
+          ?uri obj:GeoObject-code ?code .
+          ?uri rdfs:label ?label .
+          BIND("Structure" AS ?type)
+          OPTIONAL { ?uri obj:Structure-pop2pmu65 ?under65 . }
+          OPTIONAL { ?uri obj:Structure-pop2pmo65 ?over65 . }
+          OPTIONAL {
+            ?uri geo:hasGeometry ?geometry .
+            ?geometry geo:asWKT ?wkt .
+          }
+        }
         """;
   }
 
@@ -208,14 +233,15 @@ public class SpnChatPromptService extends ChatPromptService
         SELECT (SUM(?under65 + ?over65) as ?totalPopulation)
         FROM <%2$s>
         WHERE {
-          SELECT DISTINCT ?structure (COALESCE(?u, 0) AS ?under65) (COALESCE(?o, 0) AS ?over65)
+          SELECT ?structure (COALESCE(SAMPLE(?u0), 0) AS ?under65) (COALESCE(SAMPLE(?o0), 0) AS ?over65)
           WHERE {
             ?projectArea rdf:type obj:ProjectArea .
             ?projectArea obj:GeoObject-code "1" .
             ?structure obj:LocatedIn ?projectArea .
-            OPTIONAL { ?structure obj:Structure-pop2pmu65 ?u . }
-            OPTIONAL { ?structure obj:Structure-pop2pmo65 ?o . }
+            OPTIONAL { ?structure obj:Structure-pop2pmu65 ?u0 . }
+            OPTIONAL { ?structure obj:Structure-pop2pmo65 ?o0 . }
           }
+          GROUP BY ?structure
         }
         """;
   }

@@ -68,7 +68,7 @@
         [class.has-floating-back]="workflowStep !== WorkflowStep.DisambiguateObject"
         [style.--inspector-left-width.%]="inspectorSplitPercent"
       >
-        @if ((previousWorkflowStep$ | async) === WorkflowStep.DisambiguateObject) {
+        @if (canSelectInspectedObject$ | async) {
           <h2>Select An Object</h2>
           <p-button
             class="disambiguate-inspector-select-button"

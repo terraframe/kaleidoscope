@@ -75,26 +75,36 @@ public record Scenario(String id, String description, List<String> tags, Double 
    *          true: the answer must ask the user to choose between several
    *          matching objects (the response's ambiguous flag, which drives
    *          the UI's picker); false: it must not
+   * @param mapObjects
+   *          reference queries ({@code llm-eval/references/<ref>.rq}): the
+   *          map statement, run on the test data the way the map runs it,
+   *          must return exactly the ?uri values of one of them
    */
-  public record Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds, Boolean mapStatement, Boolean ambiguous)
+  public record Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds, Boolean mapStatement, Boolean ambiguous, List<String> mapObjects)
   {
-    public static final Expectation NONE = new Expectation(null, null, null, null, null, null, null, null, null);
+    public static final Expectation NONE = new Expectation(null, null, null, null, null, null, null, null, null, null);
 
     public Expectation
     {
       toolCalled = toolCalled == null ? List.of() : List.copyOf(toolCalled);
       toolNotCalled = toolNotCalled == null ? List.of() : List.copyOf(toolNotCalled);
       mentions = mentions == null ? List.of() : List.copyOf(mentions);
+      mapObjects = mapObjects == null ? List.of() : List.copyOf(mapObjects);
     }
 
     public Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds)
     {
-      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, null, null);
+      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, null, null, null);
     }
 
     public Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds, Boolean mapStatement)
     {
-      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, mapStatement, null);
+      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, mapStatement, null, null);
+    }
+
+    public Expectation(List<String> toolCalled, List<String> toolNotCalled, List<String> mentions, NumbersExpectation numbers, Boolean sparqlValid, String judge, Integer maxSeconds, Boolean mapStatement, Boolean ambiguous)
+    {
+      this(toolCalled, toolNotCalled, mentions, numbers, sparqlValid, judge, maxSeconds, mapStatement, ambiguous, null);
     }
   }
 

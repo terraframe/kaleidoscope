@@ -11,6 +11,14 @@ export interface ChatMessage {
   id: string;
   sender: 'user' | 'system';
   text: string;
+
+  /**
+   * What the chat shows in place of `text`, on a user message whose text is
+   * meant for the agent rather than the reader: picking one option of an
+   * ambiguous answer sends its URI but shows its name.
+   */
+  displayText?: string;
+
   mappable: boolean;
   ambiguous?: boolean;
   location?: string;
@@ -26,6 +34,14 @@ export interface ChatMessage {
    * mapIt (mappable); absent on messages saved before this field existed.
    */
   mapStatement?: string | null;
+
+  /**
+   * One sentence from the chat agent saying which locations the map
+   * statement shows, such as "Structures at risk under No Mitigation but not
+   * the Combo Plan". Shown as the tooltip of the View on Map button; absent
+   * on older messages.
+   */
+  mapDescription?: string | null;
 
   /**
    * Optional chain-of-thought / rationale the model produced alongside its
@@ -64,6 +80,7 @@ export interface ServerChatResponse {
   reasoning?: string;
   statements: string[];
   mapStatement?: string | null;
+  mapDescription?: string | null;
   reportSelection?: ReportSelection | null;
 }
 

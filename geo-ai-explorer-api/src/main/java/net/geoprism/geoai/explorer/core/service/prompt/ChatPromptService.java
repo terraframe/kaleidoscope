@@ -95,7 +95,7 @@ public class ChatPromptService
         1. Determine whether the question can be answered from the supplied schema.
         2. If the user identifies an object by name, use the name resolution tool to resolve it, following its rules above for when to ask the user to choose.
         3. Query the configured graph to service the request. Do not fetch geometries (see the 'Geometries' section).
-        4. If the answer was produce using spatial data then geneate a mapStatement (see the 'Map Statement' section).
+        4. Write a mapStatement if the 'Map Statement' section says to.
         """ + outputInstructions();
   }
 
@@ -155,7 +155,7 @@ public class ChatPromptService
         - Only fetch a geometry when the user explicitly asks for the geometry itself (for example its coordinates, shape, or WKT) of a specific object. Then fetch it for that single object, or at most a handful of objects, and never inside an aggregate or a query that returns many objects.
         - Never use geometries to work out how objects relate to each other. Use the edges listed in the schema.
 
-        Geometries almost always belong in the mapStatement instead, where you will nearly always need them. The mapStatement is run by a separate system and its results are never returned to you, so including geometries there is safe and expected.
+        Geometries belong in the mapStatement instead, when there is one: its results are never returned to you, so geometries there are safe and expected.
             """;
   }
 
@@ -171,11 +171,15 @@ public class ChatPromptService
         Map Statement (visual audit)
         =
 
-        If your answer lists, describes or was computed from locations, you MUST also provide a mapStatement: a SPARQL SELECT statement which will allow the end user to audit your results visually on a map, by querying the lowest-level objects your answer is based on. The user may save your answer as a fact, and the mapStatement is how they verify where that fact came from.
+        A mapStatement is a SPARQL SELECT statement that lets the end user audit your results visually on a map, by querying the lowest-level objects your answer is based on. The user may save your answer as a fact, and the mapStatement is how they verify where it came from. You do NOT execute it with the query tool: a separate system runs it and draws the results on a map.
 
-        A count or total of locations was computed from them and needs one too. This includes lists of locations that this prompt already names (return them even if you ran no query, for example the available scenarios or areas) and answers broken down by group, such as "in each scenario" (return the objects of every group and select the grouping variable, such as ?scenarioCode). The only exception is a question that compares or contrasts results, where the answer is a difference or a choice between them ("A versus B", "the difference between", "which is better", "which has fewer and by how much"): give no mapStatement.
+        Ask these in order and stop at the first that applies:
+        1. Are you asking the user to choose between matches of a name? No mapStatement.
+        2. Does the user's wording ask you to compare or contrast results ("compare", "contrast", "A versus B", "the difference between", "which is better", "by how much")? Map only the difference: the locations whose result differs between them, not all the locations of both (see the examples). Naming several scenarios is not a comparison: "the two flood scenarios" or "and in the combo plan?" get a mapStatement.
+        3. Does your answer list, count or total locations, or was it computed from them, so that a single, coherent SPARQL statement can map them? Give a mapStatement. This includes locations this prompt already names (even if you ran no query, such as the available scenarios or areas) and breakdowns by group, such as "in each scenario" (return the objects of every group).
+        4. Otherwise, no mapStatement.
 
-        You do NOT execute the mapStatement with the query tool. A separate system runs it and draws the results on a map.
+        With a mapStatement, also write a mapDescription: one short plain-text sentence saying which locations the map shows, such as "Structures at risk under No Mitigation but not the Combo Plan." It is the map button's tooltip.
 
         Rules for the mapStatement:
         - Return the lowest-level objects your answer is based on. If you summed the population of census tracts or structures, return those census tracts or structures. If you counted objects, return the objects you counted. If you aggregated costs up to a program, return the projects whose costs you aggregated. Do not return only the parent object (for example a scenario, program, area, or reach) when your answer was computed from its children.
@@ -193,7 +197,7 @@ public class ChatPromptService
           }
         - After the five required variables, also select the type-specific attributes of the returned type and every attribute your answer used (for example a population, value, or cost). If your answer is an aggregate, you may also return it as an additional variable, calculated in a subquery so that it does not cross product the object rows.
         - Use SELECT DISTINCT.
-        - Follow all of the SPARQL rules in this prompt: include all prefixes, always name the graph, respect edge directions, and wrap aggregates in parentheses.
+        - Follow all of the SPARQL rules in this prompt.
         - Do not add ORDER BY, LIMIT, or OFFSET. The downstream system pages through the results itself.
         - Provide only the SPARQL text, without markdown fences or explanation.
         - If a query you executed already returns the lowest-level objects, reuse it and add the required variables and the OPTIONAL geometry block.

@@ -520,6 +520,86 @@ public class ScorerTest
     assertEquals(CheckStatus.FAIL, check(with, "map-statement").getStatus());
   }
 
+  /**
+   * The sample has Structure A at risk in both scenarios and Structure B only
+   * under No Mitigation, so the difference is B alone.
+   */
+  @Test
+  public void mapObjectsExpectation()
+  {
+    Expectation difference = new Expectation(null, null, null, null, null, null, null, true, null, List.of("structures-risk-differs-by-scenario"));
+    Expectation eitherDirection = new Expectation(null, null, null, null, null, null, null, true, null, List.of("structures-risk-differs-by-scenario", "structures-at-risk-only-without-mitigation"));
+
+    String prefixes = """
+        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+        PREFIX obj: <https://spn.geoprism.net#>
+        """;
+
+    TurnRecord differs = answered("Combo plan protects 1 structure.");
+    differs.setMapStatement(prefixes + """
+        SELECT DISTINCT ?uri ?type ?code ?label ?wkt
+        FROM <https://spn.geoprism.net/spn>
+        WHERE {
+          ?uri rdf:type obj:Structure .
+          BIND(EXISTS { ?a rdf:type obj:FloodScenario ; obj:GeoObject-code "1" ; obj:HasFloodRisk ?uri } AS ?in1)
+          BIND(EXISTS { ?b rdf:type obj:FloodScenario ; obj:GeoObject-code "2" ; obj:HasFloodRisk ?uri } AS ?in2)
+          FILTER(?in1 != ?in2)
+          ?uri obj:GeoObject-code ?code .
+          ?uri rdfs:label ?label .
+          BIND("Structure" AS ?type)
+          OPTIONAL { ?uri geo:hasGeometry ?geometry . ?geometry geo:asWKT ?wkt . }
+        }""");
+
+    scorer.score(difference, differs);
+    assertEquals(CheckStatus.PASS, check(differs, "map-objects").getStatus());
+
+    TurnRecord bothScenarios = answered("Combo plan protects 1 structure.");
+    bothScenarios.setMapStatement(prefixes + """
+        SELECT DISTINCT ?uri ?type ?code ?label ?wkt ?scenarioCode
+        FROM <https://spn.geoprism.net/spn>
+        WHERE {
+          ?scenario rdf:type obj:FloodScenario .
+          ?scenario obj:GeoObject-code ?scenarioCode .
+          ?scenario obj:HasFloodRisk ?uri .
+          ?uri rdf:type obj:Structure .
+          ?uri obj:GeoObject-code ?code .
+          ?uri rdfs:label ?label .
+          BIND("Structure" AS ?type)
+          OPTIONAL { ?uri geo:hasGeometry ?geometry . ?geometry geo:asWKT ?wkt . }
+        }""");
+
+    scorer.score(difference, bothScenarios);
+    assertEquals(CheckStatus.FAIL, check(bothScenarios, "map-objects").getStatus());
+    assertTrue(check(bothScenarios, "map-objects").getDetail().contains("1 extra"), check(bothScenarios, "map-objects").getDetail());
+
+    TurnRecord protectedOnly = answered("Combo plan protects 1 structure.");
+    protectedOnly.setMapStatement(prefixes + """
+        SELECT DISTINCT ?uri ?type ?code ?label ?wkt
+        FROM <https://spn.geoprism.net/spn>
+        WHERE {
+          ?a rdf:type obj:FloodScenario . ?a obj:GeoObject-code "1" . ?a obj:HasFloodRisk ?uri .
+          ?uri rdf:type obj:Structure .
+          FILTER NOT EXISTS { ?b rdf:type obj:FloodScenario . ?b obj:GeoObject-code "2" . ?b obj:HasFloodRisk ?uri . }
+          ?uri obj:GeoObject-code ?code .
+          ?uri rdfs:label ?label .
+          BIND("Structure" AS ?type)
+        }""");
+
+    scorer.score(eitherDirection, protectedOnly);
+    assertEquals(CheckStatus.PASS, check(protectedOnly, "map-objects").getStatus());
+
+    scorer.score(eitherDirection, bothScenarios);
+    assertEquals(CheckStatus.FAIL, check(bothScenarios, "map-objects").getStatus());
+
+    TurnRecord broken = answered("Combo plan protects 1 structure.");
+    broken.setMapStatement("SELECT ?uri ?wkt WHERE { ?uri ?p ");
+
+    scorer.score(difference, broken);
+    assertEquals(CheckStatus.FAIL, check(broken, "map-objects").getStatus());
+  }
+
   private static TurnRecord answered(String content, ToolRecord... tools)
   {
     AttemptRecord attempt = new AttemptRecord();

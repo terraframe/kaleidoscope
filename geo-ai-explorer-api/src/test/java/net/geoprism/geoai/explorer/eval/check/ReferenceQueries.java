@@ -7,6 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -137,6 +140,28 @@ public class ReferenceQueries
     }
 
     return value.toString().equals(wanted);
+  }
+
+  /**
+   * The ?uri values of a reference query.
+   */
+  public Set<String> uris(String name)
+  {
+    return uriSet(rows(name));
+  }
+
+  /**
+   * The ?uri values a statement returns on the test data, such as a map
+   * statement.
+   */
+  public Set<String> urisOf(String sparql)
+  {
+    return uriSet(run(sparql));
+  }
+
+  private static Set<String> uriSet(List<Row> rows)
+  {
+    return rows.stream().map(row -> row.get("uri")).filter(uri -> uri != null).map(Object::toString).collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
   private List<Row> run(String sparql)

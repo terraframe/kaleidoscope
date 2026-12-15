@@ -51,6 +51,7 @@ import {
   getPages,
   getWorkflowState,
   getPreviousWorkflowStep,
+  canSelectInspectedObject,
   WorkflowState,
   getSelectedObject,
 } from '../state/explorer.state';
@@ -159,6 +160,8 @@ export class ExplorerComponent implements OnInit, OnDestroy {
   onWorkflowStepChange: Subscription;
 
   previousWorkflowStep$: Observable<WorkflowStep | undefined> = this.store.select(getPreviousWorkflowStep);
+
+  canSelectInspectedObject$: Observable<boolean> = this.store.select(canSelectInspectedObject);
 
   pages$: Observable<LocationPage[]> = this.store.select(getPages);
 
