@@ -68,6 +68,8 @@ public class BedrockService
 
   private static final int    MAX_TIMEOUT_MINUTES = 5;
 
+  private static final int    MAX_RAW_EVENTS      = 200;
+
   private record ToolCall(String toolUseId, String name, StringBuilder input)
   {
   }
@@ -123,6 +125,12 @@ public class BedrockService
 
     /** How many events of each type the stream delivered. */
     final Map<String, Integer>   eventCounts      = new ConcurrentHashMap<>();
+
+    /**
+     * Every event as the SDK prints it (abbreviated, at most MAX_RAW_EVENTS),
+     * logged when the harness returns no answer.
+     */
+    final List<String>           rawEvents        = new CopyOnWriteArrayList<>();
 
     volatile Integer             inputTokens;
 
@@ -508,6 +516,8 @@ public class BedrockService
 
             log.warn("Harness session {} returned no final assistant message. Stop reasons: [{}]. Text of the last message: {}. Reasoning of the last message: {}", sessionId, reasons, abbreviate(turn.text.toString().trim(), 2000), abbreviate(turn.reasoning.toString().trim(), 4000));
 
+            log.warn("Harness session {} events, in order:\n  {}", sessionId, String.join("\n  ", turn.rawEvents));
+
             throw new GenericRestException("AgentCore harness completed without returning a final assistant message (stop reasons: " + reasons + ").");
           }
 
@@ -539,6 +549,11 @@ public class BedrockService
 
     InvokeHarnessResponseHandler handler = InvokeHarnessResponseHandler.builder().onEventStream(publisher -> publisher.subscribe(event -> {
       turn.eventCounts.merge(event.getClass().getSimpleName(), 1, Integer::sum);
+
+      if (turn.rawEvents.size() < MAX_RAW_EVENTS)
+      {
+        turn.rawEvents.add(abbreviate(String.valueOf(event), 1000));
+      }
 
       if (event instanceof HarnessMessageStartEvent)
       {
