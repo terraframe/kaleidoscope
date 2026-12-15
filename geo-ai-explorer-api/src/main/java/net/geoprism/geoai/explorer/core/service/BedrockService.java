@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -110,6 +111,18 @@ public class BedrockService
     volatile String              finalMessage     = "";
 
     volatile int                 reasoningChars;
+
+    /** The reasoning text of the current message, for diagnosing empty answers. */
+    final StringBuilder          reasoning        = new StringBuilder();
+
+    /**
+     * One line per model message in this stream. A single invocation can hold
+     * several messages, and the fields above describe only the last one.
+     */
+    final List<String>           messages         = new CopyOnWriteArrayList<>();
+
+    /** How many events of each type the stream delivered. */
+    final Map<String, Integer>   eventCounts      = new ConcurrentHashMap<>();
 
     volatile Integer             inputTokens;
 
@@ -493,7 +506,7 @@ public class BedrockService
           {
             String reasons = String.join(", ", stopReasons);
 
-            log.warn("Harness session {} returned no final assistant message. Stop reasons: [{}]. Text of the last message: {}", sessionId, reasons, abbreviate(turn.text.toString().trim(), 2000));
+            log.warn("Harness session {} returned no final assistant message. Stop reasons: [{}]. Text of the last message: {}. Reasoning of the last message: {}", sessionId, reasons, abbreviate(turn.text.toString().trim(), 2000), abbreviate(turn.reasoning.toString().trim(), 4000));
 
             throw new GenericRestException("AgentCore harness completed without returning a final assistant message (stop reasons: " + reasons + ").");
           }
@@ -525,10 +538,13 @@ public class BedrockService
     HarnessTurn turn = new HarnessTurn();
 
     InvokeHarnessResponseHandler handler = InvokeHarnessResponseHandler.builder().onEventStream(publisher -> publisher.subscribe(event -> {
+      turn.eventCounts.merge(event.getClass().getSimpleName(), 1, Integer::sum);
+
       if (event instanceof HarnessMessageStartEvent)
       {
         turn.text.setLength(0);
         turn.reasoningChars = 0;
+        turn.reasoning.setLength(0);
         turn.messageToolCalls.clear();
       }
       else if (event instanceof HarnessContentBlockStartEvent startEvent)
@@ -556,6 +572,7 @@ public class BedrockService
         else if (delta.type() == HarnessContentBlockDelta.Type.REASONING_CONTENT && delta.reasoningContent() != null && delta.reasoningContent().text() != null)
         {
           turn.reasoningChars += delta.reasoningContent().text().length();
+          turn.reasoning.append(delta.reasoningContent().text());
         }
         else if (delta.type() == HarnessContentBlockDelta.Type.TOOL_USE && delta.toolUse() != null)
         {
@@ -582,6 +599,8 @@ public class BedrockService
         turn.stopReason = stopEvent.stopReasonAsString();
         turn.pendingToolCalls = List.copyOf(turn.messageToolCalls.values());
 
+        turn.messages.add("#" + (turn.messages.size() + 1) + " stop=" + turn.stopReason + " text=" + turn.text.length() + " reasoning=" + turn.reasoningChars + " toolUses=" + turn.pendingToolCalls.stream().map(ToolCall::name).toList());
+
         if ("end_turn".equals(turn.stopReason))
         {
           turn.finalMessage = turn.text.toString().trim();
@@ -590,6 +609,8 @@ public class BedrockService
     })).onError(error -> log.error("Error invoking AgentCore harness", error)).build();
 
     client.invokeHarness(request, handler).get(MAX_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+
+    log.info("Harness session {} stream held {} model message(s): {}; events: {}", request.runtimeSessionId(), turn.messages.size(), turn.messages, turn.eventCounts);
 
     return turn;
   }
