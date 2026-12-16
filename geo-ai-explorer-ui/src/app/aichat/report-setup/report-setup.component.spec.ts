@@ -204,21 +204,56 @@ describe('ReportSetupComponent', () => {
     expect(component.isSectionExpanded(section)).toBeFalse();
   });
 
+  it('generates a PDF from the button and a Word document from its menu', async () => {
+    const generate = jasmine.createSpy('generate');
+    component.generate.subscribe(generate);
+    component.selectTemplate('PLAN_EVAL_234');
+    component.selectProject(1);
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+
+    const [button, dropdown]: HTMLButtonElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('p-splitbutton button')
+    );
+    button.click();
+    expect(generate).toHaveBeenCalledOnceWith('pdf');
+
+    dropdown.click();
+    fixture.detectChanges();
+    await settle();
+
+    const items = Array.from(document.querySelectorAll<HTMLElement>('.p-tieredmenu-item-link'));
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['Generate Word report']);
+    items[0].click();
+    expect(generate.calls.mostRecent().args).toEqual(['docx']);
+  });
+
+  it('disables the button and its menu while busy', () => {
+    component.selectTemplate('PLAN_EVAL_234');
+    component.selectProject(1);
+    fixture.componentRef.setInput('loading', true);
+    fixture.detectChanges();
+
+    const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('p-splitbutton button'));
+    expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
+    expect(buttons[0].querySelector('.fa-spinner.fa-spin')).not.toBeNull();
+  });
+
   it('asks to generate only once a template and project are picked, and not while busy', () => {
     const generate = jasmine.createSpy('generate');
     component.generate.subscribe(generate);
 
-    component.onGenerate();
+    component.onGenerate('pdf');
     expect(generate).not.toHaveBeenCalled();
 
     component.selectTemplate('PLAN_EVAL_234');
     component.selectProject(1);
-    component.onGenerate();
+    component.onGenerate('pdf');
     expect(generate).toHaveBeenCalledTimes(1);
 
     fixture.componentRef.setInput('loading', true);
     expect(component.canGenerateReport).toBeFalse();
-    component.onGenerate();
+    component.onGenerate('pdf');
     expect(generate).toHaveBeenCalledTimes(1);
   });
 

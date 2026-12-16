@@ -7,7 +7,9 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { SplitButtonModule } from 'primeng/splitbutton';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import {
   faChevronDown,
@@ -15,11 +17,12 @@ import {
   faFileLines,
   faMagnifyingGlassChart,
   faNoteSticky,
+  faSpinner,
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 
 import { Fact, Project } from '../../models/chat.model';
-import { ReportSection, ReportSelection, ReportTemplate } from '../../models/report.model';
+import { ReportFormat, ReportSection, ReportSelection, ReportTemplate } from '../../models/report.model';
 import { ErrorService } from '../../service/error-service.service';
 import { ProjectService } from '../../service/project.service';
 import { renderMarkdown } from '../../util/markdown.util';
@@ -35,7 +38,7 @@ import { removeFactFromSelection } from './report-selection.util';
  */
 @Component({
   selector: 'report-setup',
-  imports: [CommonModule, FormsModule, ButtonModule, FontAwesomeModule],
+  imports: [CommonModule, FormsModule, ButtonModule, SplitButtonModule, FontAwesomeModule],
   templateUrl: './report-setup.component.html',
   styleUrl: './report-setup.component.scss',
 })
@@ -71,8 +74,8 @@ export class ReportSetupComponent {
   @Output() projectCreated = new EventEmitter<Project>();
   /** The user wants to explore data to find facts for this project. */
   @Output() exploreForFacts = new EventEmitter<number | null>();
-  /** The user asked to generate the report. */
-  @Output() generate = new EventEmitter<void>();
+  /** The user asked to generate the report, as a file of this format. */
+  @Output() generate = new EventEmitter<ReportFormat>();
 
   readonly reportChatIcon = faFileLines;
   readonly explorationChatIcon = faMagnifyingGlassChart;
@@ -80,6 +83,12 @@ export class ReportSetupComponent {
   readonly sectionCollapsedIcon = faChevronRight;
   readonly sectionNotesIcon = faNoteSticky;
   readonly removeIcon = faXmark;
+  readonly loadingIcon = faSpinner;
+
+  /** The Generate button's menu: the formats other than PDF, its default. */
+  readonly generateOptions: MenuItem[] = [
+    { label: 'Generate Word report', command: () => this.onGenerate('docx') },
+  ];
 
   /** The project step's "+ New project…" option, and its name box. */
   readonly NEW_PROJECT = 'new' as const;
@@ -269,9 +278,9 @@ export class ReportSetupComponent {
     return !!this.report.templateId && this.selectedProject != null && !this.loading;
   }
 
-  onGenerate(): void {
+  onGenerate(format: ReportFormat): void {
     if (this.canGenerateReport) {
-      this.generate.emit();
+      this.generate.emit(format);
     }
   }
 

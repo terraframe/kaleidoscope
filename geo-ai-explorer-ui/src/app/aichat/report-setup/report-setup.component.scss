@@ -234,7 +234,9 @@
   font-size: 0.8rem;
 }
 
-::ng-deep .report-generate-button {
+.report-generate-label {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
   font-weight: 650;
 }

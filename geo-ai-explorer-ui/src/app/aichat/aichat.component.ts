@@ -48,7 +48,7 @@ import { Meta } from '@angular/platform-browser';
 import { GeoObject } from '../models/geoobject.model';
 import { CachedExplorerPages, ExplorerSessionStateService } from '../service/explorer-session-state.service';
 import { ReportService } from '../service/report.service';
-import { ChatType, ReportSelection, ReportTemplate } from '../models/report.model';
+import { ChatType, ReportFormat, ReportSelection, ReportTemplate } from '../models/report.model';
 
 import { ConfirmationService, MenuItem, MessageService } from 'primeng/api';
 import { Menu, MenuModule } from 'primeng/menu';
@@ -1338,7 +1338,7 @@ export class AichatComponent {
   }
 
   /** Asks the report agent to write the report from the current setup. */
-  generateReport(): void {
+  generateReport(format: ReportFormat): void {
     const conversation = this.activeConversation;
     const report = this.activeReport;
 
@@ -1350,8 +1350,8 @@ export class AichatComponent {
     conversation.loading = true;
 
     this.reportService
-      .generate(report)
-      .then((pdf) => this.downloadBlob(pdf, 'report.pdf'))
+      .generate(report, format)
+      .then((file) => this.downloadBlob(file, `report.${format}`))
       .catch((error) => this.errorService.handleError(error))
       .finally(() => (conversation.loading = false));
   }

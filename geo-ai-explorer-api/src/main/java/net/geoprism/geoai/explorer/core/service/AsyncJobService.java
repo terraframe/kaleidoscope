@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import jakarta.annotation.PreDestroy;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
 import net.geoprism.geoai.explorer.core.model.JobStatusResponse;
+import net.geoprism.geoai.explorer.core.model.ReportFile;
 
 /**
  * Runs long-lived requests (chat prompts and location lookups) on a
@@ -197,11 +198,11 @@ public class AsyncJobService
     failIfStale(jobId, job);
 
     /*
-     * Binary results (e.g. a generated PDF) are left out of the status
+     * Binary results (a generated report) are left out of the status
      * payload: Jackson would base64 encode them into every poll response.
      * Clients download them separately via getResult().
      */
-    Object result = job.result instanceof byte[] ? null : job.result;
+    Object result = job.result instanceof ReportFile ? null : job.result;
 
     return new JobStatusResponse(jobId, job.status.name(), result, job.errorMessage);
   }
