@@ -6,7 +6,7 @@
  */
 import { Component, inject, Input, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { TableModule } from 'primeng/table';
+import { TableModule } from '@openng/optimus-ui/table';
 import { Store } from '@ngrx/store';
 
 import { GeoObject } from '../models/geoobject.model';

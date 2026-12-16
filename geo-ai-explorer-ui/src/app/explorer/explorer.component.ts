@@ -19,10 +19,10 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
-import { ProgressSpinnerModule } from 'primeng/progressspinner';
-import { PanelModule } from 'primeng/panel';
-import { ToastModule } from 'primeng/toast';
-import { CheckboxModule } from 'primeng/checkbox';
+import { ProgressSpinnerModule } from '@openng/optimus-ui/progressspinner';
+import { PanelModule } from '@openng/optimus-ui/panel';
+import { ToastModule } from '@openng/optimus-ui/toast';
+import { CheckboxModule } from '@openng/optimus-ui/checkbox';
 import { combineLatest, distinctUntilChanged, Observable, Subscription, take, withLatestFrom } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -55,7 +55,7 @@ import {
   WorkflowState,
   getSelectedObject,
 } from '../state/explorer.state';
-import { TabsModule } from 'primeng/tabs';
+import { TabsModule } from '@openng/optimus-ui/tabs';
 import { debounce } from 'lodash';
 import { VectorLayer } from '../models/vector-layer.model';
 import { environment } from '../../environments/environment';
@@ -72,11 +72,11 @@ import {
   faUpRightAndDownLeftFromCenter,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { ButtonModule } from 'primeng/button';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { LocationPage } from '../models/chat.model';
-import { TooltipModule } from 'primeng/tooltip';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
 import { CachedExplorerPages, ExplorerSessionStateService } from '../service/explorer-session-state.service';
-import { DialogModule } from 'primeng/dialog';
+import { DialogModule } from '@openng/optimus-ui/dialog';
 
 export interface TypeLegend {
   [key: string]: { label: string; color: string; visible: boolean; included: boolean };

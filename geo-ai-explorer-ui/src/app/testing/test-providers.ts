@@ -10,8 +10,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { provideStore } from '@ngrx/store';
-import { MessageService } from 'primeng/api';
-import { providePrimeNG } from 'primeng/config';
+import { MessageService } from '@openng/optimus-ui/api';
+import { provideOptimus } from '@openng/optimus-ui/config';
 
 import { chatReducer } from '../state/chat.state';
 import { explorerReducer } from '../state/explorer.state';
@@ -26,7 +26,7 @@ export function provideTestApp(): (Provider | EnvironmentProviders)[] {
     provideHttpClientTesting(),
     provideRouter([]),
     provideNoopAnimations(),
-    providePrimeNG(),
+    provideOptimus(),
     provideStore({
       chat: chatReducer,
       explorer: explorerReducer,

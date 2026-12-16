@@ -8,7 +8,7 @@
 import { Component, inject, OnDestroy } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterOutlet } from '@angular/router';
-import { TooltipModule } from 'primeng/tooltip';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
 import { Store } from '@ngrx/store';
 import { Subscription } from 'rxjs';
 

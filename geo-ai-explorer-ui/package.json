@@ -26,7 +26,6 @@
     "@ngrx/component": "^21.1.1",
     "@ngrx/effects": "^21.1.1",
     "@ngrx/store": "^21.1.1",
-    "@primeuix/themes": "^2.0.3",
     "@swimlane/ngx-graph": "^13.0.0",
     "@turf/turf": "^7.2.0",
     "@types/n3": "^1.16.4",
@@ -36,12 +35,13 @@
     "maplibre-gl": "^6.12.0",
     "marked": "^18.0.3",
     "n3": "^1.17.3",
-    "primeng": "^21.1.10",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "uuid": "^11.1.1",
     "wellknown": "^0.5.0",
-    "zone.js": "~0.16.3"
+    "zone.js": "~0.16.3",
+    "@openng/optimus-ui": "^1.0.2",
+    "@openng/optimus-ui-themes": "^1.0.2"
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^21.2.25",

@@ -8,9 +8,9 @@ import { Component, EventEmitter, HostBinding, inject, Input, OnDestroy, OnInit,
 import { LetDirective } from '@ngrx/component';
 import { CommonModule } from '@angular/common';
 
-import { TableModule } from 'primeng/table';
-import { PaginatorModule, PaginatorState } from 'primeng/paginator';
-import { ProgressSpinnerModule } from 'primeng/progressspinner';
+import { TableModule } from '@openng/optimus-ui/table';
+import { PaginatorModule, PaginatorState } from '@openng/optimus-ui/paginator';
+import { ProgressSpinnerModule } from '@openng/optimus-ui/progressspinner';
 
 import { GeoObject } from '../models/geoobject.model';
 import { Observable, Subscription, take } from 'rxjs';
@@ -29,9 +29,9 @@ import {
   faSortDown,
 } from '@fortawesome/free-solid-svg-icons';
 import { FormsModule } from '@angular/forms';
-import { MultiSelectModule } from 'primeng/multiselect';
-import { TooltipModule } from 'primeng/tooltip';
-import { TabsModule } from 'primeng/tabs';
+import { MultiSelectModule } from '@openng/optimus-ui/multiselect';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
+import { TabsModule } from '@openng/optimus-ui/tabs';
 
 interface PageDisplayColumn {
   field: string;

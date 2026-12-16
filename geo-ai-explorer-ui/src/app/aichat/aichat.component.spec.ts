@@ -12,14 +12,14 @@ import { AichatComponent } from './aichat.component';
 import { ReportService } from '../service/report.service';
 import { provideTestApp } from '../testing/test-providers';
 import { ChatMessage, Fact, Project } from '../models/chat.model';
-import { Confirmation } from 'primeng/api';
+import { Confirmation } from '@openng/optimus-ui/api';
 import { apiBase } from '../service/url.util';
 import { Store } from '@ngrx/store';
 import { ExplorerActions } from '../state/explorer.state';
 import { TEMPLATES } from '../testing/report-templates.fixture';
 import { By } from '@angular/platform-browser';
 import { ReportSetupComponent } from './report-setup/report-setup.component';
-import { Tooltip } from 'primeng/tooltip';
+import { Tooltip } from '@openng/optimus-ui/tooltip';
 
 const PROJECTS: Project[] = [
   { id: 1, name: 'Upper Guadalupe River GRR' },
