@@ -1,0 +1,13 @@
+description: >
+  The user's notes for a section are followed: here they name the
+  non-federal sponsor, which appears in no fact or template.
+tags: [capability, ned, notes]
+template: PLAN_EVAL
+section: National Economic Development (NED) Analysis
+facts: upper-guadalupe
+use: [alternative-economics]
+notes: Refer to Valley Water as the non-federal sponsor, and recommend the plan with the highest net annual benefits as the NED plan.
+expect:
+  mentions: [Valley Water]
+  mentionsAny: [Combination Plan, 8b]
+  judge: Names Valley Water as the non-federal sponsor and recommends the Combination Plan (8b) as the NED plan.

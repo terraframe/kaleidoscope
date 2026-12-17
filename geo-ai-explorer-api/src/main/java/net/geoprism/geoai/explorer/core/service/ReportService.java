@@ -60,29 +60,37 @@ public class ReportService
           return data;
         })
         // Generate the section content
-        .map(data -> {
-          try
-          {
-            /*
-             * Retry a failed section rather than losing the whole report to one
-             * transient failure (a timeout, or a runaway generation).
-             */
-            return Failsafe.with(sectionRetryPolicy(data)).get(() -> this.bedrock.report(sessionId, data));
-          }
-          catch (FailsafeException e)
-          {
-            // Failsafe wraps checked exceptions: report the original failure
-            throw new GenericRestException("Unable to generate a section of the report", e.getCause() != null ? e.getCause() : e);
-          }
-          catch (Exception e)
-          {
-            throw new GenericRestException("Unable to generate a section of the report", e);
-          }
-        })
+        .map(data -> this.generateSection(sessionId, data))
         // Collecting to a list preserves the template's section order
         .toList();
 
     return this.pdfService.fromMarkdown(template.getName(), String.join("\n\n", sections));
+  }
+
+  /**
+   * Writes one section of a report as markdown. A failed section is retried
+   * rather than losing the whole report to one transient failure (a timeout,
+   * or a runaway generation). Public so that the LLM evaluation suite can run
+   * the section writer exactly as a report does.
+   *
+   * @param sessionId
+   *          shared by every section of one report
+   */
+  public String generateSection(String sessionId, SectionData data)
+  {
+    try
+    {
+      return Failsafe.with(sectionRetryPolicy(data)).get(() -> this.bedrock.report(sessionId, data));
+    }
+    catch (FailsafeException e)
+    {
+      // Failsafe wraps checked exceptions: report the original failure
+      throw new GenericRestException("Unable to generate a section of the report", e.getCause() != null ? e.getCause() : e);
+    }
+    catch (Exception e)
+    {
+      throw new GenericRestException("Unable to generate a section of the report", e);
+    }
   }
 
   private RetryPolicy<String> sectionRetryPolicy(SectionData data)

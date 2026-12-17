@@ -9,6 +9,10 @@ numbers) and to check demo scripts before a demo.
 Code: `src/test/java/net/geoprism/geoai/explorer/eval/`. Settings are
 constants in `EvalSettings.java`.
 
+The report section writer has its own scenarios, which share this suite's
+settings, transcripts and report format: see `report/README.md`
+(`LlmEvalReportTest`).
+
 The runner calls `ChatService.prompt` the way the UI does: every turn runs in
 a fresh harness session and is sent the conversation so far as history, so
 the model's own earlier answers become the history for later turns. Runs share

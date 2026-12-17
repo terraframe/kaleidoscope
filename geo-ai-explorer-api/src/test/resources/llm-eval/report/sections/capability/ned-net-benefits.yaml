@@ -1,0 +1,21 @@
+description: >
+  The NED section from the alternatives' average annual costs and benefits.
+  The writer has to work out net annual benefits and benefit-cost ratios
+  itself and name the plan with the highest net benefits (8b, Combination
+  Plan: $15.6M net, BCR 3.3). The template's example tabulates the same
+  alternatives with other figures, so copying it shows.
+tags: [capability, ned, derived-figures]
+template: PLAN_EVAL
+section: National Economic Development (NED) Analysis
+facts: upper-guadalupe
+use: [alternative-economics]
+expect:
+  values: [15.6, 3.294]
+  mentionsAny: [Combination Plan, 8b]
+  toolCalled: [get_template, get_fact]
+  judge: >
+    Reports average annual costs, average annual benefits, net annual benefits
+    and the benefit-cost ratio for every alternative, identifies the
+    Combination Plan (8b) as having the highest net annual benefits, and
+    states the price level, period of analysis, discount rate and modeling
+    tool given in the facts.
