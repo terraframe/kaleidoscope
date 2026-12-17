@@ -36,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
  * </pre>
  *
  * Fact ids are assigned when the facts are {@link #seed seeded} into the
- * database, which is what the section writer's get_fact tool reads.
+ * database, which is where the section request's facts come from, and what
+ * the section writer's get_fact tool reads.
  */
 public final class FactFixtures
 {

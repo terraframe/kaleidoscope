@@ -404,4 +404,15 @@ public class SectionScorerTest
     // Two figures are a pairwise sum already; only longer columns get a total
     assertEquals("467563661.17", SectionScorer.columnTotals(fact));
   }
+
+  @Test
+  public void roundThresholdsAreNotFigures()
+  {
+    String prose = SectionScorer.prose("Both have BCRs above 3.0, the other below 1.0; more than 90% fewer people, over 2,563 people.");
+
+    assertFalse(prose.contains("3.0"), prose);
+    assertFalse(prose.contains("1.0"), prose);
+    assertFalse(prose.contains("90"), prose);
+    assertTrue(prose.contains("2,563"), "a precise bound is still a figure: " + prose);
+  }
 }

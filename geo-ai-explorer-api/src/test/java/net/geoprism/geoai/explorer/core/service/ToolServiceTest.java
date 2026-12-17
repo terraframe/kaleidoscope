@@ -438,6 +438,30 @@ public class ToolServiceTest extends MockDataTest
   }
 
   @Test
+  public void testGetSectionFacts_TextInOrderWithoutStatements()
+  {
+    Project project = createProject(5L, "Project A");
+
+    Fact first = createFact(10L, project);
+    first.setName("Costs");
+    first.setText("Average annual costs: $6.8M");
+
+    Fact second = createFact(11L, project);
+    second.setName("Benefits");
+
+    when(snippetService.findById(10L)).thenReturn(Optional.of(first));
+    when(snippetService.findById(11L)).thenReturn(Optional.of(second));
+    when(snippetService.findById(99L)).thenReturn(Optional.empty());
+
+    List<Map<String, Object>> facts = service.getSectionFacts(List.of(11L, 99L, 10L));
+
+    assertEquals(List.of(11L, 10L), facts.stream().map(f -> f.get("id")).toList());
+    assertEquals("Average annual costs: $6.8M", facts.get(1).get("text"));
+    assertEquals(List.of("id", "name", "description", "text"), List.copyOf(facts.get(0).keySet()));
+    assertTrue(service.getSectionFacts(null).isEmpty());
+  }
+
+  @Test
   public void testExecute_ListSnippetsTool()
   {
     Project project = createProject(5L, "Project A");

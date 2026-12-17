@@ -67,7 +67,7 @@ expect:                                        # all optional
   mentions: [Valley Water]            # all must appear (case and spacing ignored)
   mentionsAny: [Combination Plan, 8b] # at least one must appear
   notMentions: [HEC-FDA]              # none may appear
-  toolCalled: [get_template, get_fact]
+  toolCalled: [get_template]
   toolNotCalled: [list_projects]
   judge: A rubric for the judge model.
   maxSeconds: 180
@@ -87,8 +87,10 @@ example (below) all fail the build.
 `facts/<name>.yaml` is one project and its facts, keyed by the names scenarios
 use. Each fact has a `name`, `description` and `text`, as a user would save
 them from a chat answer, and optionally `statements` (SPARQL). Before the
-first run, every fixture is saved to the in-memory database, which is what
-the writer's `get_fact` and `list_facts` tools read.
+first run, every fixture is saved to the in-memory database, which is where
+the section request's facts come from (BedrockService puts the assigned facts'
+text in the request), and what the writer's `get_fact` and `list_facts` tools
+read.
 
 **Keep the facts' figures out of the template's example.** The examples
 describe the same river as the fixtures. A section that copies the example is

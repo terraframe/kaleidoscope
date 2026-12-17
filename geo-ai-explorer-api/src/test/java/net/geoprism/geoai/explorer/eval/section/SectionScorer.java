@@ -71,6 +71,14 @@ public class SectionScorer
    */
   private static final String  DOMAIN_TERMS   = "100-year 500-year 1.0";
 
+  /**
+   * A round threshold in a comparison: "BCRs above 3.0", "below 1.0", "more
+   * than 90%". It bounds the figures rather than states one, so it isn't
+   * checked against the facts. Only numbers with one significant digit count:
+   * "more than 2,563" is still a figure.
+   */
+  private static final Pattern THRESHOLD      = Pattern.compile("(?i)\\b(above|over|exceed(?:s|ed|ing)?|more than|greater than|at least|below|under|less than|fewer than)(\\s+\\$?)(?:[1-9]0*(?:,000)*(?:\\.0+)?|0\\.[1-9])(?![\\d.,]*\\d)");
+
   /** A figure in a markdown table cell: "$1,234.56", "-2.0", "57". */
   private static final Pattern CELL_NUMBER    = Pattern.compile("^-?\\$?-?(\\d[\\d,]*(?:\\.\\d+)?)$");
 
@@ -438,7 +446,9 @@ public class SectionScorer
       return "";
     }
 
-    return splitScale(NUMBERING.matcher(content.replaceAll("(?s)```.*?```", " ")).replaceAll("$1"));
+    String text = NUMBERING.matcher(content.replaceAll("(?s)```.*?```", " ")).replaceAll("$1");
+
+    return splitScale(THRESHOLD.matcher(text).replaceAll("$1$2"));
   }
 
   /**

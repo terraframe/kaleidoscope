@@ -10,7 +10,7 @@ facts: upper-guadalupe
 use: [population-at-risk, structures-at-risk, damages-by-occupancy]
 expect:
   values: [2563, 2160, 776]
-  toolCalled: [get_template, get_fact]
+  toolCalled: [get_template]
   judge: >
     Reports the day and night population at risk and the structures at risk
     for both scenarios, and says that the facts do not cover social
