@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { Component, ElementRef, HostListener, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, HostListener, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -109,6 +109,7 @@ interface RenderedChatMessage extends ChatMessage {
   ],
   providers: [ConfirmationService, FactService],
   templateUrl: './aichat.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './aichat.component.scss',
 })
 export class AichatComponent {

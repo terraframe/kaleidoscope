@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideMockStore } from '@ngrx/store/testing';
@@ -21,7 +21,7 @@ describe('AppComponent', () => {
       imports: [AppComponent],
       providers: [
         provideMockStore({ selectors: [{ selector: getWorkflowStep, value: WorkflowStep.FullScreenChat }] }),
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
       ],
     }).compileComponents();

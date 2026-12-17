@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { AfterViewInit, Component, ElementRef, inject, Input, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, Input, OnDestroy, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import type { ExplorerComponent, TypeLegend } from '../explorer/explorer.component';
 import { uriToLabel } from '../util/rdf.util';
 import { CommonModule } from '@angular/common';
@@ -91,6 +91,7 @@ export const DIMENSIONS = {
   imports: [CommonModule, GraphModule, ProgressSpinnerModule, CheckboxModule, FormsModule],
   providers: [],
   templateUrl: './graph-explorer.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './graph-explorer.component.scss',
 })
 export class GraphExplorerComponent implements AfterViewInit, OnDestroy {

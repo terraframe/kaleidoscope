@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { Component, EventEmitter, HostBinding, inject, Input, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, HostBinding, inject, Input, OnDestroy, OnInit, Output, ChangeDetectionStrategy } from '@angular/core';
 import { LetDirective } from '@ngrx/component';
 import { CommonModule } from '@angular/common';
 
@@ -73,6 +73,7 @@ interface PageSort {
     TabsModule,
   ],
   templateUrl: './results-table.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './results-table.component.scss',
 })
 export class ResultsTableComponent implements OnInit, OnDestroy {

@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { Component, inject, Input, OnDestroy } from '@angular/core';
+import { Component, inject, Input, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TableModule } from '@openng/optimus-ui/table';
 import { Store } from '@ngrx/store';
@@ -22,6 +22,7 @@ import { ErrorService } from '../service/error-service.service';
     CommonModule, TableModule
   ],
   templateUrl: './attribute-panel.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './attribute-panel.component.scss'
 })
 export class AttributePanelComponent implements OnDestroy {

@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { Component, AfterViewInit, ElementRef, TemplateRef, ViewChild, inject, OnInit, OnDestroy } from '@angular/core';
+import { Component, AfterViewInit, ElementRef, TemplateRef, ViewChild, inject, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import {
   Map,
   NavigationControl,
@@ -103,6 +103,7 @@ export interface TypeLegend {
     DialogModule,
   ],
   templateUrl: './explorer.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './explorer.component.scss',
 })
 export class ExplorerComponent implements OnInit, OnDestroy {

@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MenuItem } from '@openng/optimus-ui/api';
@@ -40,6 +40,7 @@ import { removeFactFromSelection } from './report-selection.util';
   selector: 'report-setup',
   imports: [CommonModule, FormsModule, ButtonModule, SplitButtonModule, FontAwesomeModule],
   templateUrl: './report-setup.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './report-setup.component.scss',
 })
 export class ReportSetupComponent {
