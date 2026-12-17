@@ -5,11 +5,17 @@
  * for full license information.
  */
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 
-import { ChatMessage, JobStartResponse, ServerChatResponse } from '../models/chat.model';
+import {
+  ChatMessage,
+  JobStartResponse,
+  SavedConversation,
+  SavedConversationMessage,
+  ServerChatResponse,
+} from '../models/chat.model';
 import { ReportSelection } from '../models/report.model';
 import { MockUtil } from '../mock-util';
 import { environment } from '../../environments/environment';
@@ -135,6 +141,54 @@ export class ChatService {
     return pollJob<ServerChatResponse>(this.http, statusUrl).then((response) => this.toChatMessage(response));
   }
 
+  /** The logged-in user's saved conversations, newest first, without their messages. */
+  listConversations(): Promise<SavedConversation[]> {
+    if (environment.mockRequests) {
+      return Promise.resolve([]);
+    }
+
+    return firstValueFrom(this.http.get<SavedConversation[]>(apiBase() + 'api/chat/conversations'));
+  }
+
+  /** The messages of a saved conversation, oldest first. */
+  loadConversation(sessionId: string): Promise<ChatMessage[]> {
+    return firstValueFrom(this.http.get<SavedConversationMessage[]>(this.conversationUrl(sessionId))).then((messages) =>
+      messages.map((m) =>
+        m.response
+          ? this.toChatMessage(m.response)
+          : {
+              id: uuidv4(),
+              sender: m.type === 'USER' ? 'user' : 'system',
+              text: m.content,
+              mappable: false,
+              purpose: 'standard',
+              statements: [],
+            }
+      )
+    );
+  }
+
+  renameConversation(sessionId: string, title: string): Promise<SavedConversation> {
+    return firstValueFrom(this.http.put<SavedConversation>(this.conversationUrl(sessionId), { title }));
+  }
+
+  /** Deletes a saved conversation. One the server doesn't have counts as deleted. */
+  deleteConversation(sessionId: string): Promise<void> {
+    if (environment.mockRequests) {
+      return Promise.resolve();
+    }
+
+    return firstValueFrom(this.http.delete<void>(this.conversationUrl(sessionId))).catch((error) => {
+      if (!(error instanceof HttpErrorResponse && error.status === 404)) {
+        throw error;
+      }
+    });
+  }
+
+  private conversationUrl(sessionId: string): string {
+    return apiBase() + 'api/chat/conversations/' + encodeURIComponent(sessionId);
+  }
+
   /**
    * Keeps only real conversation turns: not the "thinking" placeholder
    * (`loading`), nor the error and interruption notices, which are
@@ -159,7 +213,7 @@ export class ChatService {
       purpose: 'standard',
       location: response.location,
       reasoning: response.reasoning,
-      statements: response.statements,
+      statements: response.statements ?? [],
       mapStatement: response.mapStatement ?? null,
       mapDescription: response.mapDescription ?? null,
       reportSelection: response.reportSelection ?? null,

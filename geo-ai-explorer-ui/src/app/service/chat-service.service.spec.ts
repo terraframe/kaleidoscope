@@ -71,4 +71,37 @@ describe('ChatServiceService', () => {
       { type: 'USER', content: 'And then?' }
     ]);
   });
+
+  it('loads the messages of a saved conversation', async () => {
+    const loaded = service.loadConversation('s 1');
+
+    httpTesting.expectOne(apiBase() + 'api/chat/conversations/s%201').flush([
+      { type: 'USER', content: 'How many?', response: null, createdDate: '2026-01-02T03:04:05Z' },
+      {
+        type: 'AI',
+        content: 'There are 3',
+        response: { content: 'There are 3', mappable: true, statements: null, mapStatement: 'SELECT' },
+        createdDate: '2026-01-02T03:04:06Z',
+      },
+    ]);
+
+    const messages = await loaded;
+
+    expect(messages.map((m) => [m.sender, m.text])).toEqual([
+      ['user', 'How many?'],
+      ['system', 'There are 3'],
+    ]);
+    expect(messages[1].mapStatement).toBe('SELECT');
+    expect(messages[1].statements).toEqual([]);
+  });
+
+  it('counts a conversation the server does not have as deleted, but not other failures', async () => {
+    const missing = service.deleteConversation('s1');
+    httpTesting.expectOne(apiBase() + 'api/chat/conversations/s1').flush('', { status: 404, statusText: 'Not Found' });
+    await expectAsync(missing).toBeResolved();
+
+    const failed = service.deleteConversation('s2');
+    httpTesting.expectOne(apiBase() + 'api/chat/conversations/s2').flush('', { status: 500, statusText: 'Error' });
+    await expectAsync(failed).toBeRejected();
+  });
 });
