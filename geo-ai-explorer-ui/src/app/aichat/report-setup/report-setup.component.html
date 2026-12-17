@@ -232,15 +232,20 @@
       @if (!selectedTemplate || !selectedProject) {
         <span class="report-generate-hint">Pick a template and a project to generate.</span>
       }
-      <p-button
-        styleClass="report-generate-button"
+      <p-splitbutton
+        expandAriaLabel="More report formats"
+        appendTo="body"
+        [model]="generateOptions"
         [disabled]="!canGenerateReport"
-        [loading]="loading"
-        (onClick)="onGenerate()"
+        (onClick)="onGenerate('pdf')"
       >
-        <fa-icon [icon]="reportChatIcon"></fa-icon>
-        <span>Generate report</span>
-      </p-button>
+        <ng-template #content>
+          <span class="report-generate-label">
+            <fa-icon [icon]="loading ? loadingIcon : reportChatIcon" [animation]="loading ? 'spin' : undefined"></fa-icon>
+            <span>Generate PDF report</span>
+          </span>
+        </ng-template>
+      </p-splitbutton>
     </div>
   </div>
 </section>

@@ -41,7 +41,7 @@ function probe(getStorage: () => Storage): string | null {
 
 /**
  * Verifies that localStorage can be written to and read back. The application
- * keeps chat history and preferences there, which are lost without it.
+ * keeps chat drafts, report setups and preferences there, which are lost without it.
  */
 export function checkLocalStorage(): StorageCheckResult {
   const error = probe(() => window.localStorage);

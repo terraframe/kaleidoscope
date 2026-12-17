@@ -29,11 +29,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import net.geoprism.geoai.explorer.core.model.JobStatusResponse;
+import net.geoprism.geoai.explorer.core.model.ReportFile;
+import net.geoprism.geoai.explorer.core.model.ReportFormat;
 import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.service.AsyncJobService;
 import net.geoprism.geoai.explorer.core.service.ReportService;
@@ -55,12 +58,17 @@ public class ReportController
    * idle timeout. Rather than blocking the request thread, this kicks the
    * work off in the background (see AsyncJobService) and immediately hands
    * the caller a job id to poll via generateStatus() below.
+   *
+   * The optional format parameter is "pdf" (the default) or "docx".
    */
   @PostMapping("/generate/start")
   @ResponseBody
-  public ResponseEntity<Map<String, String>> startGenerate(@Valid @RequestBody ReportSelection selection)
+  public ResponseEntity<Map<String, String>> startGenerate(@Valid @RequestBody ReportSelection selection, @RequestParam(name = "format", required = false, defaultValue = "pdf") String format)
   {
-    String jobId = this.jobs.submit(() -> this.service.generate(selection));
+    // Parsed here so an unsupported format fails the request, not the job
+    ReportFormat reportFormat = ReportFormat.parse(format);
+
+    String jobId = this.jobs.submit(() -> this.service.generate(selection, reportFormat));
 
     return new ResponseEntity<Map<String, String>>(Map.of("jobId", jobId), HttpStatus.ACCEPTED);
   }
@@ -74,16 +82,17 @@ public class ReportController
 
   /*
    * Once generateStatus() reports SUCCEEDED, the finished report is
-   * downloaded from here as a PDF (it is left out of the status payload).
+   * downloaded from here in the format it was started with (it is left out of
+   * the status payload).
    */
   @GetMapping("/generate/result/{jobId}")
   public ResponseEntity<byte[]> generateResult(@PathVariable(name = "jobId") String jobId)
   {
-    byte[] pdf = this.jobs.getResult(jobId, byte[].class);
+    ReportFile report = this.jobs.getResult(jobId, ReportFile.class);
 
     return ResponseEntity.ok() //
-        .contentType(MediaType.APPLICATION_PDF) //
-        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("report.pdf").build().toString()) //
-        .body(pdf);
+        .contentType(MediaType.parseMediaType(report.format().getContentType())) //
+        .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("report." + report.format().getExtension()).build().toString()) //
+        .body(report.content());
   }
 }

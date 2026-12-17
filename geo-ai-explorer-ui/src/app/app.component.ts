@@ -5,10 +5,10 @@
  * for full license information.
  */
 
-import { Component, inject, OnDestroy } from '@angular/core';
+import { Component, inject, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterOutlet } from '@angular/router';
-import { TooltipModule } from 'primeng/tooltip';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
 import { Store } from '@ngrx/store';
 import { Subscription } from 'rxjs';
 
@@ -20,6 +20,7 @@ import { apiBase } from './service/url.util';
     selector: 'app-root',
     imports: [RouterOutlet, TooltipModule],
     templateUrl: './app.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './app.component.scss'
 })
 export class AppComponent implements OnDestroy {

@@ -84,6 +84,24 @@ export interface ServerChatResponse {
   reportSelection?: ReportSelection | null;
 }
 
+/** A conversation saved on the server, from GET api/chat/conversations. */
+export interface SavedConversation {
+  sessionId: string;
+  title: string;
+  type: 'EXPLORATION' | 'REPORT';
+  /** ISO-8601 timestamp. */
+  createdDate: string;
+}
+
+/** One message of a saved conversation, from GET api/chat/conversations/{sessionId}. */
+export interface SavedConversationMessage {
+  type: 'USER' | 'AI';
+  content: string;
+  /** The whole answer as it was first returned; null for the user's messages. */
+  response: ServerChatResponse | null;
+  createdDate: string;
+}
+
 export interface TypeSummary {
   type: string;
   count: number;

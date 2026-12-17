@@ -4,14 +4,14 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { AfterViewInit, Component, ElementRef, inject, Input, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, Input, OnDestroy, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import type { ExplorerComponent, TypeLegend } from '../explorer/explorer.component';
 import { uriToLabel } from '../util/rdf.util';
 import { CommonModule } from '@angular/common';
 import { Edge, Node, GraphComponent, GraphModule, NgxGraphStates, NgxGraphStateChangeEvent } from '@swimlane/ngx-graph';
 import { SELECTED_COLOR } from '../explorer/defaultQueries';
 import { ExplorerService } from '../service/explorer.service';
-import { ProgressSpinnerModule } from 'primeng/progressspinner';
+import { ProgressSpinnerModule } from '@openng/optimus-ui/progressspinner';
 import ColorGen from '../util/color-generator';
 import { GeoObject } from '../models/geoobject.model';
 import { Store } from '@ngrx/store';
@@ -26,7 +26,7 @@ import {
   WorkflowStep,
 } from '../state/explorer.state';
 import { distinctUntilChanged, Observable, Subscription } from 'rxjs';
-import { CheckboxModule } from 'primeng/checkbox';
+import { CheckboxModule } from '@openng/optimus-ui/checkbox';
 import { FormsModule } from '@angular/forms';
 import { StyleConfig } from '../models/style.model';
 
@@ -91,6 +91,7 @@ export const DIMENSIONS = {
   imports: [CommonModule, GraphModule, ProgressSpinnerModule, CheckboxModule, FormsModule],
   providers: [],
   templateUrl: './graph-explorer.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './graph-explorer.component.scss',
 })
 export class GraphExplorerComponent implements AfterViewInit, OnDestroy {

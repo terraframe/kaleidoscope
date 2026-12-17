@@ -165,6 +165,7 @@
                   <input
                     class="conversation-title-input"
                     type="text"
+                    maxlength="255"
                     [(ngModel)]="editingConversationTitle"
                     (click)="$event.stopPropagation()"
                     (keydown.enter)="saveConversationTitle($event)"
@@ -289,7 +290,7 @@
           @if (activeSidebarTab === 'facts') {
             Facts are shared with everyone working on the project.
           } @else {
-            Chat history and saved queries are stored in your browser's local storage.
+            Chat history is saved to your account. Drafts and report setups stay in this browser.
             @if (appVersion) {
               <span class="sidebar-version" [title]="appBuildTime ? 'Built ' + (appBuildTime | date: 'medium') : ''">
                 v{{ appVersion }}
@@ -321,7 +322,7 @@
           (changed)="saveConversations()"
           (projectCreated)="onProjectCreated($event)"
           (exploreForFacts)="exploreForFacts($event)"
-          (generate)="generateReport()"
+          (generate)="generateReport($event)"
         ></report-setup>
 
         <div

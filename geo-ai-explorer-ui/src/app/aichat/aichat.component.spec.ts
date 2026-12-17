@@ -12,14 +12,14 @@ import { AichatComponent } from './aichat.component';
 import { ReportService } from '../service/report.service';
 import { provideTestApp } from '../testing/test-providers';
 import { ChatMessage, Fact, Project } from '../models/chat.model';
-import { Confirmation } from 'primeng/api';
+import { Confirmation } from '@openng/optimus-ui/api';
 import { apiBase } from '../service/url.util';
 import { Store } from '@ngrx/store';
 import { ExplorerActions } from '../state/explorer.state';
 import { TEMPLATES } from '../testing/report-templates.fixture';
 import { By } from '@angular/platform-browser';
 import { ReportSetupComponent } from './report-setup/report-setup.component';
-import { Tooltip } from 'primeng/tooltip';
+import { Tooltip } from '@openng/optimus-ui/tooltip';
 
 const PROJECTS: Project[] = [
   { id: 1, name: 'Upper Guadalupe River GRR' },
@@ -277,24 +277,25 @@ describe('AichatComponent', () => {
     // Never settles, so the test does not start a download
     const generate = spyOn(TestBed.inject(ReportService), 'generate').and.returnValue(new Promise<Blob>(() => {}));
 
-    component.generateReport();
+    component.generateReport('docx');
     expect(generate).not.toHaveBeenCalled();
 
     // A project that no longer exists counts as none
     report.templateId = 'PLAN_EVAL_234';
     report.projectId = 999;
-    component.generateReport();
+    component.generateReport('docx');
     expect(generate).not.toHaveBeenCalled();
 
     report.projectId = 1;
-    component.generateReport();
+    component.generateReport('docx');
 
     expect(generate).toHaveBeenCalledTimes(1);
     expect(generate.calls.mostRecent().args[0].templateId).toBe('PLAN_EVAL_234');
+    expect(generate.calls.mostRecent().args[1]).toBe('docx');
     expect(component.message).toBe('half-typed question');
     // Busy while the report is generated, which disables Generate
     expect(component.loading).toBeTrue();
-    component.generateReport();
+    component.generateReport('docx');
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
@@ -549,5 +550,171 @@ describe('AichatComponent', () => {
     } finally {
       meta.removeTag('name="app-version"');
     }
+  });
+
+  describe('saved conversations', () => {
+    const URL = () => apiBase() + 'api/chat/conversations';
+    const summary = (sessionId: string, title: string, type = 'EXPLORATION') => ({
+      sessionId,
+      title,
+      type,
+      createdDate: '2026-01-02T03:04:05Z',
+    });
+    const turn = (prompt: string, content: string) => [
+      { type: 'USER', content: prompt, response: null, createdDate: '2026-01-02T03:04:05Z' },
+      { type: 'AI', content, response: { content, statements: [] }, createdDate: '2026-01-02T03:04:05Z' },
+    ];
+    const titles = () => component.conversations.map((c) => c.title);
+    const texts = () => component.activeConversation!.messages.map((m) => m.text);
+
+    async function flushList(summaries: object[]): Promise<void> {
+      http.expectOne({ method: 'GET', url: URL() }).flush(summaries);
+      await settle();
+    }
+
+    /** Opens the page again, with what the last one left in localStorage. */
+    function reload(): void {
+      component = TestBed.createComponent(AichatComponent).componentInstance;
+    }
+
+    /** Asks a question and answers it. */
+    async function ask(text: string, answer: string, displayText?: string): Promise<void> {
+      component.sendMessage(text, displayText);
+      http.expectOne(apiBase() + 'api/chat/prompt/start').flush({ jobId: 'j1' });
+      await settle();
+      http
+        .match((r) => r.url.endsWith('/status/j1'))
+        .forEach((r) => r.flush({ jobId: 'j1', status: 'SUCCEEDED', result: { content: answer, statements: [] } }));
+      await settle();
+    }
+
+    it('lists the conversations saved on the server and loads one when it is opened', async () => {
+      await flushList([summary('s1', 'Levees'), summary('s2', 'My report', 'REPORT')]);
+
+      expect(titles()).toEqual(['New chat', 'Levees', 'My report']);
+      expect(component.conversations[2].type).toBe('report');
+      expect(component.conversations[2].report).toBeDefined();
+
+      component.selectConversation(component.conversations[1].id);
+      expect(component.loading).toBeTrue();
+
+      http.expectOne(URL() + '/s1').flush(turn('How many?', 'There are 3'));
+      await settle();
+
+      expect(component.loading).toBeFalse();
+      expect(texts()).toEqual(['How many?', 'There are 3']);
+      expect(component.renderedMessages.length).toBe(2);
+    });
+
+    it('hides a conversation the server stops listing, and brings it back with its report setup', async () => {
+      await flushList([summary('s1', 'My report', 'REPORT')]);
+      component.conversations.find((c) => c.sessionId === 's1')!.report!.templateId = 'PLAN_EVAL_234';
+      component.saveConversations();
+
+      reload();
+      await flushList([]);
+      expect(titles()).toEqual(['New chat']);
+
+      reload();
+      expect(titles()).not.toContain('My report');
+      await flushList([summary('s1', 'My report', 'REPORT')]);
+
+      expect(component.conversations.find((c) => c.sessionId === 's1')!.report!.templateId).toBe('PLAN_EVAL_234');
+    });
+
+    it('keeps conversations when the list cannot be loaded', async () => {
+      await flushList([summary('s1', 'Levees')]);
+
+      reload();
+      http.expectOne(URL()).flush('', { status: 500, statusText: 'Error' });
+      await settle();
+
+      expect(titles()).toContain('Levees');
+    });
+
+    it('keeps the copy in this browser when the server has fewer answers', async () => {
+      await flushList([]);
+      const conversation = component.activeConversation!;
+      const message = { mappable: false, purpose: 'standard' as const, statements: [] };
+      conversation.messages = [
+        { ...message, id: 'u1', sender: 'user', text: 'old' },
+        { ...message, id: 'a1', sender: 'system', text: 'old answer' },
+        { ...message, id: 'u2', sender: 'user', text: 'new' },
+        { ...message, id: 'a2', sender: 'system', text: 'new answer' },
+      ];
+      conversation.saved = true;
+
+      component.selectConversation(conversation.id);
+      http.expectOne(URL() + '/' + conversation.sessionId).flush(turn('new', 'new answer'));
+      await settle();
+
+      expect(texts()).toEqual(['old', 'old answer', 'new', 'new answer']);
+    });
+
+    it('marks a conversation saved after its first answer and sends the title it is shown under', async () => {
+      await flushList([]);
+      const conversation = component.activeConversation!;
+
+      await ask('http://example.com/levee-1', 'It is a levee', 'Levee 1');
+      await flushList([summary(conversation.sessionId, 'http://example.com/levee-1')]);
+
+      const request = http.expectOne({ method: 'PUT', url: URL() + '/' + conversation.sessionId });
+      expect(request.request.body).toEqual({ title: 'Levee 1' });
+      expect(conversation.saved).toBeTrue();
+      expect(texts()).toEqual(['http://example.com/levee-1', 'It is a levee']);
+    });
+
+    it('renames on the server, and goes back to the old title when that fails', async () => {
+      await flushList([summary('s1', 'Levees')]);
+      const conversation = component.conversations.find((c) => c.sessionId === 's1')!;
+
+      component.startEditingConversationTitle(new Event('click'), conversation);
+      component.editingConversationTitle = 'Dams';
+      component.saveConversationTitle();
+
+      const request = http.expectOne(URL() + '/s1');
+      expect(request.request.method).toBe('PUT');
+      expect(conversation.title).toBe('Dams');
+
+      request.flush('', { status: 500, statusText: 'Error' });
+      await settle();
+      expect(conversation.title).toBe('Levees');
+    });
+
+    it('removes a conversation only once the server has deleted it', async () => {
+      await flushList([summary('s1', 'Levees')]);
+      const conversation = component.conversations.find((c) => c.sessionId === 's1')!;
+      spyOn((component as any).confirmationService, 'confirm').and.callFake((options: any) => options.accept());
+      const event = { stopPropagation: () => {}, currentTarget: null } as any;
+
+      component.deleteConversation(event, conversation.id);
+      http.expectOne({ method: 'DELETE', url: URL() + '/s1' }).flush('', { status: 500, statusText: 'Error' });
+      await settle();
+      expect(titles()).toContain('Levees');
+
+      component.deleteConversation(event, conversation.id);
+      http.expectOne({ method: 'DELETE', url: URL() + '/s1' }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle();
+      expect(titles()).toEqual(['New chat']);
+    });
+
+    it('deletes a conversation again when its answer arrives after it was erased', async () => {
+      await flushList([]);
+      const sessionId = component.activeConversation!.sessionId;
+
+      component.sendMessage('How many?');
+      http.expectOne(apiBase() + 'api/chat/prompt/start').flush({ jobId: 'j1' });
+      component.clear();
+      http.expectOne({ method: 'DELETE', url: URL() + '/' + sessionId }).flush('', { status: 404, statusText: 'Not Found' });
+      await settle();
+
+      http
+        .expectOne((r) => r.url.endsWith('/status/j1'))
+        .flush({ jobId: 'j1', status: 'SUCCEEDED', result: { content: '3', statements: [] } });
+      await settle();
+
+      http.expectOne({ method: 'DELETE', url: URL() + '/' + sessionId });
+      expect(component.activeConversation!.messages).toEqual([]);
+    });
   });
 });

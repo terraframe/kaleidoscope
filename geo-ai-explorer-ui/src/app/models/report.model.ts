@@ -38,6 +38,12 @@ export interface ReportTemplate {
   sections: ReportSection[];
 }
 
+/**
+ * The file formats a report can be exported as, which are also their file
+ * extensions. Mirrors net.geoprism.geoai.explorer.core.model.ReportFormat.
+ */
+export type ReportFormat = 'pdf' | 'docx';
+
 /** What a report generation chat has been set up with. */
 export interface ReportSelection {
   templateId: string | null;

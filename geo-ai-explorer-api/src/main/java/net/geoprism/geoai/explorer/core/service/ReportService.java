@@ -10,6 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
+import net.geoprism.geoai.explorer.core.model.ReportFile;
+import net.geoprism.geoai.explorer.core.model.ReportFormat;
 import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.model.ReportTemplate;
 import net.geoprism.geoai.explorer.core.model.SectionData;
@@ -33,11 +35,14 @@ public class ReportService
   @Autowired
   private PdfService            pdfService;
 
+  @Autowired
+  private DocxService           docxService;
+
   /**
    * Generates every section of the report that has facts assigned to it and
-   * returns the finished report as PDF bytes.
+   * returns the finished report as a file of the given format.
    */
-  public byte[] generate(ReportSelection selection)
+  public ReportFile generate(ReportSelection selection, ReportFormat format)
   {
     ReportTemplate template = this.templateService.get(selection.getTemplateId());
 
@@ -64,7 +69,15 @@ public class ReportService
         // Collecting to a list preserves the template's section order
         .toList();
 
-    return this.pdfService.fromMarkdown(template.getName(), String.join("\n\n", sections));
+    String markdown = String.join("\n\n", sections);
+
+    byte[] content = switch (format)
+    {
+      case PDF -> this.pdfService.fromMarkdown(template.getName(), markdown);
+      case DOCX -> this.docxService.fromMarkdown(template.getName(), markdown);
+    };
+
+    return new ReportFile(format, content);
   }
 
   /**

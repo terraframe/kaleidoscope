@@ -34,6 +34,8 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import net.geoprism.geoai.explorer.core.config.TestConfiguration;
 import net.geoprism.geoai.explorer.core.mock.MockDataTest;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
+import net.geoprism.geoai.explorer.core.model.ReportFile;
+import net.geoprism.geoai.explorer.core.model.ReportFormat;
 import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.model.ReportTemplate;
 import net.geoprism.geoai.explorer.core.model.SectionData;
@@ -60,6 +62,9 @@ public class ReportServiceTest extends MockDataTest
 
   @MockitoBean
   private PdfService            pdfService;
+
+  @MockitoBean
+  private DocxService           docxService;
 
   private ReportTemplate        template;
 
@@ -101,9 +106,10 @@ public class ReportServiceTest extends MockDataTest
   {
     ReportSelection selection = selection(Map.of(NED, List.of(1L, 2L), RED, List.of(3L)), Map.of(NED, "Use 2024 price levels"));
 
-    byte[] result = service.generate(selection);
+    ReportFile result = service.generate(selection, ReportFormat.PDF);
 
-    assertArrayEquals(PDF, result);
+    assertEquals(ReportFormat.PDF, result.format());
+    assertArrayEquals(PDF, result.content());
 
     List<SectionData> sections = captureSections(2);
 
@@ -123,6 +129,20 @@ public class ReportServiceTest extends MockDataTest
   }
 
   @Test
+  public void testGenerate_Docx() throws Exception
+  {
+    byte[] docx = new byte[] { 4, 5, 6 };
+
+    when(docxService.fromMarkdown(template.getName(), "## " + NED + "\n\n## " + RED)).thenReturn(docx);
+
+    ReportFile result = service.generate(selection(Map.of(RED, List.of(3L), NED, List.of(1L)), Map.of()), ReportFormat.DOCX);
+
+    assertEquals(ReportFormat.DOCX, result.format());
+    assertArrayEquals(docx, result.content());
+    verify(pdfService, never()).fromMarkdown(anyString(), anyString());
+  }
+
+  @Test
   public void testGenerate_PreservesTemplateOrder() throws Exception
   {
     // Section facts are given in the opposite order from the template
@@ -130,7 +150,7 @@ public class ReportServiceTest extends MockDataTest
     sectionFacts.put(RED, List.of(3L));
     sectionFacts.put(NED, List.of(1L));
 
-    service.generate(selection(sectionFacts, Map.of()));
+    service.generate(selection(sectionFacts, Map.of()), ReportFormat.PDF);
 
     verify(pdfService).fromMarkdown(template.getName(), "## " + NED + "\n\n## " + RED);
   }
@@ -138,7 +158,7 @@ public class ReportServiceTest extends MockDataTest
   @Test
   public void testGenerate_SkipsSectionsWithoutFacts() throws Exception
   {
-    service.generate(selection(Map.of(RED, List.of(3L)), Map.of(NED, "Notes without facts")));
+    service.generate(selection(Map.of(RED, List.of(3L)), Map.of(NED, "Notes without facts")), ReportFormat.PDF);
 
     List<SectionData> sections = captureSections(1);
     assertEquals(RED, sections.get(0).getName());
@@ -149,7 +169,7 @@ public class ReportServiceTest extends MockDataTest
   @Test
   public void testGenerate_IgnoresSectionsNotInTemplate() throws Exception
   {
-    service.generate(selection(Map.of(NED, List.of(1L), "Not A Section", List.of(2L)), Map.of()));
+    service.generate(selection(Map.of(NED, List.of(1L), "Not A Section", List.of(2L)), Map.of()), ReportFormat.PDF);
 
     List<SectionData> sections = captureSections(1);
     assertEquals(NED, sections.get(0).getName());
@@ -160,9 +180,10 @@ public class ReportServiceTest extends MockDataTest
   @Test
   public void testGenerate_NoSectionFacts() throws Exception
   {
-    byte[] result = service.generate(selection(Map.of(), Map.of()));
+    ReportFile result = service.generate(selection(Map.of(), Map.of()), ReportFormat.PDF);
 
-    assertArrayEquals(PDF, result);
+    assertEquals(ReportFormat.PDF, result.format());
+    assertArrayEquals(PDF, result.content());
     verify(bedrock, never()).report(anyString(), any(SectionData.class));
     verify(pdfService).fromMarkdown(template.getName(), "");
   }
@@ -170,7 +191,7 @@ public class ReportServiceTest extends MockDataTest
   @Test
   public void testGenerate_SharesSessionAcrossSections() throws Exception
   {
-    service.generate(selection(Map.of(NED, List.of(1L), RED, List.of(2L)), Map.of()));
+    service.generate(selection(Map.of(NED, List.of(1L), RED, List.of(2L)), Map.of()), ReportFormat.PDF);
 
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
     verify(bedrock, times(2)).report(captor.capture(), any(SectionData.class));
@@ -185,8 +206,8 @@ public class ReportServiceTest extends MockDataTest
   {
     ReportSelection selection = selection(Map.of(NED, List.of(1L)), Map.of());
 
-    service.generate(selection);
-    service.generate(selection);
+    service.generate(selection, ReportFormat.PDF);
+    service.generate(selection, ReportFormat.PDF);
 
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
     verify(bedrock, times(2)).report(captor.capture(), any(SectionData.class));
@@ -202,9 +223,9 @@ public class ReportServiceTest extends MockDataTest
         .thenThrow(new TimeoutException("Bedrock timed out")) //
         .thenReturn("## " + NED);
 
-    byte[] pdf = service.generate(selection(Map.of(NED, List.of(1L)), Map.of()));
+    ReportFile result = service.generate(selection(Map.of(NED, List.of(1L)), Map.of()), ReportFormat.PDF);
 
-    assertArrayEquals(PDF, pdf);
+    assertArrayEquals(PDF, result.content());
     verify(bedrock, times(2)).report(anyString(), any(SectionData.class));
     verify(pdfService).fromMarkdown(template.getName(), "## " + NED);
   }
@@ -216,7 +237,7 @@ public class ReportServiceTest extends MockDataTest
 
     when(bedrock.report(anyString(), any(SectionData.class))).thenThrow(cause);
 
-    GenericRestException ex = assertThrows(GenericRestException.class, () -> service.generate(selection(Map.of(NED, List.of(1L)), Map.of())));
+    GenericRestException ex = assertThrows(GenericRestException.class, () -> service.generate(selection(Map.of(NED, List.of(1L)), Map.of()), ReportFormat.PDF));
 
     // A parallel stream may rethrow a copy of the exception that wraps the
     // original, so look for the service's exception anywhere in the chain
@@ -237,7 +258,7 @@ public class ReportServiceTest extends MockDataTest
   @Test
   public void testGenerate_UsesSelectedTemplate() throws Exception
   {
-    service.generate(selection(Map.of(NED, List.of(1L)), Map.of()));
+    service.generate(selection(Map.of(NED, List.of(1L)), Map.of()), ReportFormat.PDF);
 
     verify(templateService).get(template.getId());
     verify(pdfService).fromMarkdown(eq(template.getName()), anyString());

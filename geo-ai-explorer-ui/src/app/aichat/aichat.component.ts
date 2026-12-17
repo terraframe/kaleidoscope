@@ -4,12 +4,12 @@
  * Licensed under the MIT License. See the LICENSE file in the project root
  * for full license information.
  */
-import { Component, ElementRef, HostListener, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, HostListener, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { ButtonModule } from 'primeng/button';
-import { TooltipModule } from 'primeng/tooltip';
-import { ProgressSpinnerModule } from 'primeng/progressspinner';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
+import { ProgressSpinnerModule } from '@openng/optimus-ui/progressspinner';
 import { Store } from '@ngrx/store';
 import { combineLatest, Observable, Subscription } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
@@ -34,7 +34,7 @@ import {
 import { ChatService } from '../service/chat-service.service';
 import { CachedPageResult, ExplorerCacheService } from '../service/explorer.cache.service';
 import { parseText } from '../state/chat.state';
-import { ChatMessage, Fact, Project } from '../models/chat.model';
+import { ChatMessage, Fact, Project, SavedConversation } from '../models/chat.model';
 import { ErrorService } from '../service/error-service.service';
 import {
   ExplorerActions,
@@ -48,19 +48,25 @@ import { Meta } from '@angular/platform-browser';
 import { GeoObject } from '../models/geoobject.model';
 import { CachedExplorerPages, ExplorerSessionStateService } from '../service/explorer-session-state.service';
 import { ReportService } from '../service/report.service';
-import { ChatType, ReportSelection, ReportTemplate } from '../models/report.model';
+import { ChatType, ReportFormat, ReportSelection, ReportTemplate } from '../models/report.model';
 
-import { ConfirmationService, MenuItem, MessageService } from 'primeng/api';
-import { Menu, MenuModule } from 'primeng/menu';
-import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
-import { AutoCompleteModule } from 'primeng/autocomplete';
+import { ConfirmationService, MenuItem, MessageService } from '@openng/optimus-ui/api';
+import { Menu, MenuModule } from '@openng/optimus-ui/menu';
+import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
+import { DialogModule } from '@openng/optimus-ui/dialog';
+import { AutoCompleteModule } from '@openng/optimus-ui/autocomplete';
 import { FactService } from '../service/fact.service';
 import { ProjectService } from '../service/project.service';
 import { renderMarkdown } from '../util/markdown.util';
 import { ReportSetupComponent } from './report-setup/report-setup.component';
 import { removeFactFromSelection } from './report-setup/report-selection.util';
 
+/**
+ * A conversation in the sidebar. Its title and messages are saved on the
+ * server once its first question is answered. The rest (draft, report setup,
+ * an answer still being written) only exists in this browser's localStorage,
+ * which also keeps a copy of the messages.
+ */
 interface ChatConversation {
   id: string;
   title: string;
@@ -72,6 +78,15 @@ interface ChatConversation {
   type: ChatType;
   /** Only set when type is 'report'. */
   report?: ReportSelection;
+  /** True once the server is known to have this conversation. */
+  saved?: boolean;
+  /**
+   * Set on a saved conversation the server no longer lists for this user: it
+   * was deleted elsewhere, or belongs to another user of this browser. It is
+   * hidden rather than removed, so its owner gets their report setup and
+   * draft back when they log in again.
+   */
+  hidden?: boolean;
 }
 
 type SidebarTab = 'chat' | 'queries' | 'facts';
@@ -109,6 +124,7 @@ interface RenderedChatMessage extends ChatMessage {
   ],
   providers: [ConfirmationService, FactService],
   templateUrl: './aichat.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './aichat.component.scss',
 })
 export class AichatComponent {
@@ -156,6 +172,10 @@ export class AichatComponent {
   onReportTemplatesChange: Subscription;
 
   public conversations: ChatConversation[] = [];
+  /** Kept in localStorage but not shown; see ChatConversation.hidden. */
+  private hiddenConversations: ChatConversation[] = [];
+  /** Deleted or erased since the page loaded, so a list requested earlier can't bring them back. */
+  private deletedSessionIds = new Set<string>();
   public activeConversationId: string | null = null;
   public renderedMessages: RenderedChatMessage[] = [];
 
@@ -251,6 +271,7 @@ export class AichatComponent {
 
     this.loadConversations();
     this.reconcilePendingJobs();
+    this.syncConversations().then(() => this.loadSavedMessages(this.activeConversation));
 
     this.onWorkflowStepChange = combineLatest([this.workflowStep$, this.workflowData$]).subscribe(([step, data]) => {
       if (step === WorkflowStep.FullScreenChat && data != null) {
@@ -429,7 +450,7 @@ export class AichatComponent {
 
   saveConversations(): void {
     try {
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.conversations));
+      localStorage.setItem(this.STORAGE_KEY, JSON.stringify([...this.conversations, ...this.hiddenConversations]));
 
       if (this.activeConversationId) {
         localStorage.setItem(this.ACTIVE_CONVERSATION_STORAGE_KEY, this.activeConversationId);
@@ -458,7 +479,7 @@ export class AichatComponent {
         return;
       }
 
-      this.conversations = conversations.map((c) => ({
+      const stored: ChatConversation[] = conversations.map((c) => ({
         id: c.id ?? uuidv4(),
         title: c.title ?? 'New chat',
         sessionId: c.sessionId ?? uuidv4(),
@@ -471,10 +492,19 @@ export class AichatComponent {
         createdAt: c.createdAt ?? Date.now(),
         type: c.type === 'report' ? 'report' : 'exploration',
         report: c.type === 'report' ? this.normalizeReportSelection(c.report) : undefined,
+        saved: c.saved === true,
+        hidden: c.hidden === true,
       }));
 
+      this.hiddenConversations = stored.filter((c) => c.hidden);
+      this.conversations = stored.filter((c) => !c.hidden);
+
       const hasRealChatHistory = this.conversations.some(
-        (c) => c.messages.some((m) => m.purpose === 'standard') || c.draft.trim().length > 0 || c.type === 'report'
+        (c) =>
+          c.saved ||
+          c.messages.some((m) => m.purpose === 'standard') ||
+          c.draft.trim().length > 0 ||
+          c.type === 'report'
       );
 
       if (!hasRealChatHistory) {
@@ -502,6 +532,159 @@ export class AichatComponent {
     this.activeConversationId = null;
 
     this.newDefaultConversation();
+  }
+
+  /**
+   * Brings the sidebar in line with the conversations saved on the server:
+   * adds the ones this browser doesn't have, takes over their titles, and
+   * hides the ones the server no longer lists. Conversations that were never
+   * saved (new ones, and chats from before the server saved them) stay.
+   */
+  private syncConversations(): Promise<void> {
+    // One that gets saved while the list is on its way isn't missing from it
+    const expected = new Set(this.conversations.filter((c) => c.saved).map((c) => c.sessionId));
+
+    return this.chatService
+      .listConversations()
+      .then((summaries) => {
+        const listed = new Set(summaries.map((s) => s.sessionId));
+
+        for (const summary of summaries) {
+          if (!this.deletedSessionIds.has(summary.sessionId)) {
+            this.mergeSavedConversation(summary);
+          }
+        }
+
+        for (const conversation of this.conversations) {
+          conversation.hidden =
+            expected.has(conversation.sessionId) && !listed.has(conversation.sessionId) && !conversation.loading;
+        }
+
+        this.hiddenConversations.push(...this.conversations.filter((c) => c.hidden));
+        this.conversations = this.conversations.filter((c) => !c.hidden).sort((a, b) => b.createdAt - a.createdAt);
+
+        if (this.conversations.length === 0) {
+          this.newDefaultConversation(false);
+        } else if (!this.activeConversation) {
+          this.activeConversationId = this.conversations[0].id;
+        }
+
+        this.refreshRenderedMessages();
+        this.saveConversations();
+      })
+      .catch((error) => this.errorService.handleError(error));
+  }
+
+  private mergeSavedConversation(summary: SavedConversation): void {
+    const hidden = this.hiddenConversations.find((c) => c.sessionId === summary.sessionId);
+
+    if (hidden) {
+      this.hiddenConversations = this.hiddenConversations.filter((c) => c !== hidden);
+      this.conversations.push(hidden);
+    }
+
+    const conversation = this.conversations.find((c) => c.sessionId === summary.sessionId);
+
+    if (!conversation) {
+      const type: ChatType = summary.type === 'REPORT' ? 'report' : 'exploration';
+
+      this.conversations.push({
+        id: uuidv4(),
+        title: summary.title,
+        sessionId: summary.sessionId,
+        messages: [],
+        draft: '',
+        loading: false,
+        createdAt: Date.parse(summary.createdDate),
+        type,
+        report: type === 'report' ? this.normalizeReportSelection(undefined) : undefined,
+        saved: true,
+      });
+    } else if (conversation.saved) {
+      conversation.title = summary.title;
+    } else {
+      // Just saved for the first time, under a title the server made from the
+      // prompt. The user may have renamed it already, or been shown a
+      // friendlier text than the prompt.
+      conversation.saved = true;
+
+      if (conversation.title !== summary.title) {
+        this.saveTitleToServer(conversation, summary.title);
+      }
+    }
+  }
+
+  /**
+   * Fetches a saved conversation's messages when it is opened. The copy in
+   * this browser is kept unless the server has more answers: it can be the
+   * more complete one, for a chat started before the server saved them.
+   */
+  private loadSavedMessages(conversation: ChatConversation | undefined): void {
+    if (!conversation?.saved || conversation.loading) {
+      return;
+    }
+
+    const sessionId = conversation.sessionId;
+    const countAnswers = (messages: ChatMessage[]) =>
+      messages.filter((m) => m.sender === 'system' && m.purpose === 'standard' && !m.loading).length;
+
+    // Also keeps the user from asking something before the history to send with it is here
+    conversation.loading = true;
+
+    this.chatService
+      .loadConversation(sessionId)
+      .then((messages) => {
+        if (conversation.sessionId !== sessionId || countAnswers(messages) <= countAnswers(conversation.messages)) {
+          return;
+        }
+
+        // The server only has the text sent to the agent
+        const displayTexts = new Map(
+          conversation.messages.filter((m) => m.displayText).map((m) => [m.text, m.displayText])
+        );
+
+        conversation.messages = messages.map((m) =>
+          m.sender === 'user' ? { ...m, displayText: displayTexts.get(m.text) } : parseText(m)
+        );
+      })
+      .catch((error) => this.errorService.handleError(error))
+      .finally(() => {
+        // Erasing the conversation in the meantime gave it a new session
+        if (conversation.sessionId === sessionId) {
+          conversation.loading = false;
+          this.refreshRenderedMessages();
+          this.saveConversations();
+        }
+      });
+  }
+
+  /** Saves a conversation's new title, going back to the previous one if that fails. */
+  private saveTitleToServer(conversation: ChatConversation, previousTitle: string): void {
+    const title = conversation.title;
+
+    this.chatService.renameConversation(conversation.sessionId, title).catch((error) => {
+      if (conversation.title === title) {
+        conversation.title = previousTitle;
+        this.saveConversations();
+      }
+
+      this.errorService.handleError(error);
+    });
+  }
+
+  /**
+   * Called when an answer arrives, which is when the server has saved the
+   * turn. A conversation that was deleted or erased while waiting for it was
+   * saved again by that turn, so it is deleted again.
+   */
+  private onAnswered(sessionId: string): void {
+    const conversation = this.conversations.find((c) => c.sessionId === sessionId);
+
+    if (!conversation) {
+      this.chatService.deleteConversation(sessionId).catch((error) => this.errorService.handleError(error));
+    } else if (!conversation.saved) {
+      this.syncConversations();
+    }
   }
 
   private refreshRenderedMessages(): void {
@@ -599,6 +782,7 @@ export class AichatComponent {
     this.refreshRenderedMessages();
     this.saveActiveSidebarTab();
     this.saveConversations();
+    this.loadSavedMessages(this.activeConversation);
   }
 
   setActiveSidebarTab(tab: SidebarTab): void {
@@ -641,6 +825,28 @@ export class AichatComponent {
   }
 
   private confirmDeleteConversation(id: string): void {
+    const conversation = this.conversations.find((c) => c.id === id);
+
+    if (!conversation) {
+      return;
+    }
+
+    // One without messages was never saved
+    if (!conversation.saved && conversation.messages.length === 0) {
+      this.removeConversation(id);
+      return;
+    }
+
+    this.chatService
+      .deleteConversation(conversation.sessionId)
+      .then(() => {
+        this.deletedSessionIds.add(conversation.sessionId);
+        this.removeConversation(id);
+      })
+      .catch((error) => this.errorService.handleError(error));
+  }
+
+  private removeConversation(id: string): void {
     this.conversations = this.conversations.filter((c) => c.id !== id);
 
     if (this.activeConversationId === id) {
@@ -653,6 +859,7 @@ export class AichatComponent {
 
     this.refreshRenderedMessages();
     this.saveConversations();
+    this.loadSavedMessages(this.activeConversation);
   }
 
   startEditingConversationTitle(event: Event, conversation: ChatConversation): void {
@@ -677,8 +884,14 @@ export class AichatComponent {
     }
 
     const trimmed = this.editingConversationTitle.trim();
+    const previousTitle = conversation.title;
 
     conversation.title = trimmed.length > 0 ? trimmed : this.defaultTitle(conversation);
+
+    // One that isn't saved yet has its title sent once it is (see mergeSavedConversation)
+    if (conversation.saved && conversation.title !== previousTitle) {
+      this.saveTitleToServer(conversation, previousTitle);
+    }
 
     this.editingConversationId = null;
     this.editingConversationTitle = '';
@@ -709,8 +922,13 @@ export class AichatComponent {
     }
 
     const trimmed = text.trim();
+    const previousTitle = conversation.title;
 
     conversation.title = trimmed.length > 28 ? trimmed.substring(0, 28) + '...' : trimmed;
+
+    if (conversation.saved) {
+      this.saveTitleToServer(conversation, previousTitle);
+    }
   }
 
   /**
@@ -795,6 +1013,8 @@ export class AichatComponent {
 
     request
       .then((response) => {
+        this.onAnswered(sessionId);
+
         const targetConversation = this.conversations.find((c) => c.id === conversationId);
 
         if (!targetConversation) {
@@ -909,9 +1129,13 @@ export class AichatComponent {
     conversation.loading = true;
     this.refreshRenderedMessages();
 
+    const sessionId = conversation.sessionId;
+
     this.chatService
       .resumePrompt(statusUrl)
       .then((response) => {
+        this.onAnswered(sessionId);
+
         const index = conversation.messages.findIndex((m) => m.id === message.id);
 
         if (index !== -1) {
@@ -1105,8 +1329,16 @@ export class AichatComponent {
     );
 
     if (conversation) {
+      if (conversation.saved || conversation.messages.length > 0) {
+        this.deletedSessionIds.add(conversation.sessionId);
+        this.chatService
+          .deleteConversation(conversation.sessionId)
+          .catch((error) => this.errorService.handleError(error));
+      }
+
       conversation.messages = [];
       conversation.sessionId = uuidv4();
+      conversation.saved = false;
       conversation.draft = '';
       conversation.title = this.defaultTitle(conversation);
       conversation.loading = false;
@@ -1338,7 +1570,7 @@ export class AichatComponent {
   }
 
   /** Asks the report agent to write the report from the current setup. */
-  generateReport(): void {
+  generateReport(format: ReportFormat): void {
     const conversation = this.activeConversation;
     const report = this.activeReport;
 
@@ -1350,8 +1582,8 @@ export class AichatComponent {
     conversation.loading = true;
 
     this.reportService
-      .generate(report)
-      .then((pdf) => this.downloadBlob(pdf, 'report.pdf'))
+      .generate(report, format)
+      .then((file) => this.downloadBlob(file, `report.${format}`))
       .catch((error) => this.errorService.handleError(error))
       .finally(() => (conversation.loading = false));
   }
