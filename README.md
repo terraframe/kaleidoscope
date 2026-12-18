@@ -51,7 +51,7 @@ The API stores projects, facts and conversations in PostgreSQL. For local develo
 docker compose -f src/dev/docker-compose.yml up -d
 ```
 
-This runs PostgreSQL on port 5443 with a `kaleidoscope` database (user and password `postgres`), plus pgAdmin at http://localhost:5280. The connection settings are in `geo-ai-explorer-api/src/main/resources/application.properties.example`; in a deployment, set them with the `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` environment variables.
+This runs PostgreSQL on port 5443 with a `kaleidoscope` database owned by a `kaleidoscope` user (password `kaleidoscope`; the superuser is `postgres`/`postgres`), plus pgAdmin at http://localhost:5280. The connection settings are in `geo-ai-explorer-api/src/main/resources/application.properties.example`; in a deployment, set them with the `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` environment variables.
 
 Flyway creates and upgrades the schema when the API starts. To change the schema, add a new migration, such as `V2__add_column.sql`, to `geo-ai-explorer-api/src/main/resources/db/migration`; never edit one that has already been applied. Hibernate checks on startup that the schema matches the entities. The tests run the same migrations on an in-memory H2 database in PostgreSQL mode, so they need no database server.
 
