@@ -40,7 +40,7 @@ public final class SectionNumbers
    * Results"). Writers copy the template example's table numbers, which is
    * harmless.
    */
-  private static final Pattern NUMBERING    = Pattern.compile("(?i)\\b(?:table|figure|fig\\.|appendix|section|exhibit|chapter|paragraph|para\\.|fact)\\s+[A-Z]?-?\\d+(?:[.-]\\d+)*|(?m)^(#{1,6}[ \\t]*\\**[ \\t]*)[\\d.]+[ \\t]+");
+  private static final Pattern NUMBERING    = Pattern.compile("(?i)\\b(?:table|figure|fig\\.|appendix|section|exhibit|chapter|paragraph|para\\.|fact)\\s+[A-Z]?-?\\d+(?:[.-]\\d+)*|(?m)^(#{1,6}[ \\t]+\\**[ \\t]*)[\\d.]+\\**[ \\t]+");
 
   /**
    * Flood risk terms that hold numbers no fact states: the 1% and 0.2% annual
@@ -59,13 +59,6 @@ public final class SectionNumbers
 
   /** A figure in a markdown table cell: "$1,234.56", "-2.0", "57". */
   private static final Pattern CELL_NUMBER  = Pattern.compile("^-?\\$?-?(\\d[\\d,]*(?:\\.\\d+)?)$");
-
-  /**
-   * A scale written against its number ("$15.3M", "$2bn"). UngroundedNumbers
-   * only sees a number with no letter after it, so these are split ("15.3 M")
-   * on every side before checking: reports write money this way.
-   */
-  private static final Pattern SCALE_SUFFIX = Pattern.compile("(\\d)(?=(?:[KkMmBb]|bn|BN)\\b)");
 
   /**
    * An illustration of a value in parentheses: "(e.g., 2.5 %)", "(for
@@ -234,8 +227,9 @@ public final class SectionNumbers
     return String.join(" ", totals);
   }
 
+  /** See {@link UngroundedNumbers#splitSuffixes}. */
   public static String splitScale(String text)
   {
-    return text == null ? null : SCALE_SUFFIX.matcher(text).replaceAll("$1 ");
+    return UngroundedNumbers.splitSuffixes(text);
   }
 }

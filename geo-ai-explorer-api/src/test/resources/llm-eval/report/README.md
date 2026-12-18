@@ -146,6 +146,12 @@ error in the transcript. A section rejected on every attempt fails
 example figure fails even when two fact figures explain it), so it can still
 fail.
 
+How a number is read is the same for chat answers and sections
+(`UngroundedNumbers`): which forms are figures ("$15.3M", "84.", "12ft"),
+which are codes ("Alternative 12B", "I-35", "HEC-FDA version 2.0") and which
+restatements count as grounded. `NumberFormatsTest` lists every case as a
+row; add a row for any new way of writing a number before changing the rules.
+
 ## Known limits
 
 - **Derived figures are generous.** Any sum, difference, ratio or percentage of
