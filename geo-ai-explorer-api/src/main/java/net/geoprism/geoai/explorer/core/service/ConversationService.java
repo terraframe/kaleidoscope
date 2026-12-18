@@ -18,6 +18,7 @@ import net.geoprism.geoai.explorer.core.model.ConversationType;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
 import net.geoprism.geoai.explorer.core.model.HistoryMessageType;
 import net.geoprism.geoai.explorer.core.model.Message;
+import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.repository.ConversationMessageRepository;
 import net.geoprism.geoai.explorer.core.repository.ConversationRepository;
 import tools.jackson.databind.json.JsonMapper;
@@ -101,6 +102,36 @@ public class ConversationService
   {
     Conversation conversation = getOrThrow(username, sessionId);
     conversation.setTitle(title.trim());
+
+    return this.conversations.save(conversation);
+  }
+
+  /**
+   * Saves the setup of one of the user's report conversations. A conversation
+   * the user hasn't asked anything in yet isn't saved, so it is created here,
+   * with the given title. Fails with a 400 for a conversation that isn't a
+   * report.
+   */
+  @Transactional
+  public Conversation saveReportSelection(String username, String sessionId, String title, ReportSelection selection)
+  {
+    Conversation conversation = this.conversations.findByUsernameAndSessionId(username, sessionId) //
+        .orElseGet(() -> Conversation.builder() //
+            .username(username) //
+            .sessionId(sessionId) //
+            .title(title.trim()) //
+            .type(ConversationType.REPORT) //
+            .build());
+
+    if (conversation.getType() != ConversationType.REPORT)
+    {
+      GenericRestException exception = new GenericRestException("Only a report conversation has a report setup.");
+      exception.setStatus(HttpStatus.BAD_REQUEST.value());
+
+      throw exception;
+    }
+
+    conversation.setReportSelection(JsonMapper.shared().writeValueAsString(selection));
 
     return this.conversations.save(conversation);
   }

@@ -246,6 +246,16 @@
           </span>
         </ng-template>
       </p-splitbutton>
+      <p-button
+        class="report-setup-save"
+        [severity]="dirty ? 'primary' : 'secondary'"
+        [disabled]="!canSave"
+        [title]="dirty ? 'Save the report setup to your account' : 'The report setup is saved'"
+        (onClick)="onSave()"
+      >
+        <fa-icon [icon]="saving ? loadingIcon : saveIcon" [animation]="saving ? 'spin' : undefined"></fa-icon>
+        <span>{{ saving ? 'Saving…' : dirty ? 'Save' : 'Saved' }}</span>
+      </p-button>
     </div>
   </div>
 </section>

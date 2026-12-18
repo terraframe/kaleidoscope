@@ -104,4 +104,17 @@ describe('ChatServiceService', () => {
     httpTesting.expectOne(apiBase() + 'api/chat/conversations/s2').flush('', { status: 500, statusText: 'Error' });
     await expectAsync(failed).toBeRejected();
   });
+
+  it('saves a report setup with the title to create the conversation under', async () => {
+    const selection = { templateId: null, projectId: 1, factIds: [101], sectionFacts: {}, sectionNotes: {} };
+
+    const saved = service.saveReportSelection('a b', 'New report', selection);
+
+    const request = httpTesting.expectOne(apiBase() + 'api/chat/conversations/a%20b/report-selection');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ title: 'New report', reportSelection: selection });
+    request.flush({ sessionId: 'a b', title: 'New report', type: 'REPORT', createdDate: '', reportSelection: selection });
+
+    await expectAsync(saved).toBeResolved();
+  });
 });
