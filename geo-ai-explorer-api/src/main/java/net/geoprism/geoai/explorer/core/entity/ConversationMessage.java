@@ -2,6 +2,7 @@ package net.geoprism.geoai.explorer.core.entity;
 
 import java.time.Instant;
 
+import org.hibernate.Length;
 import org.hibernate.annotations.CreationTimestamp;
 
 import jakarta.persistence.Column;
@@ -12,7 +13,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -45,8 +45,7 @@ public class ConversationMessage
   @Column(name = "type", nullable = false)
   private HistoryMessageType type;
 
-  @Lob
-  @Column(name = "content", nullable = false)
+  @Column(name = "content", nullable = false, length = Length.LONG32)
   private String             content;
 
   /**
@@ -54,8 +53,7 @@ public class ConversationMessage
    * as JSON, so it can be shown again with its map statement, reasoning and
    * report selection. Null for the user's messages.
    */
-  @Lob
-  @Column(name = "response")
+  @Column(name = "response", length = Length.LONG32)
   private String             response;
 
   @CreationTimestamp

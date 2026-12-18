@@ -2,6 +2,7 @@ package net.geoprism.geoai.explorer.core.entity;
 
 import java.time.Instant;
 
+import org.hibernate.Length;
 import org.hibernate.annotations.CreationTimestamp;
 
 import jakarta.persistence.Column;
@@ -10,7 +11,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -38,18 +38,16 @@ public class Fact
   @Column(name = "name", nullable = false, unique = false)
   private String  name;
 
-  @Column(name = "description", nullable = false, unique = false)
-  @Lob
+  @Column(name = "description", nullable = false, unique = false, length = Length.LONG32)
   private String  description;
 
-  @Lob
+  @Column(length = Length.LONG32)
   private String  text;
 
-  @Lob
+  @Column(length = Length.LONG32)
   private String  statements;
 
-  @Lob
-  @Column(name = "map_statement")
+  @Column(name = "map_statement", length = Length.LONG32)
   private String  mapStatement;
 
   @CreationTimestamp

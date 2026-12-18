@@ -1,0 +1,48 @@
+# Local development database: PostgreSQL plus pgAdmin
+#
+# Usage:
+#   docker compose -f src/dev/docker-compose.yml up -d
+#   docker compose -f src/dev/docker-compose.yml down
+#
+# The API connects to jdbc:postgresql://localhost:5443/kaleidoscope as
+# postgres/postgres (see application.properties.example). Flyway creates the
+# tables on the API's first start.
+#
+# POSTGRES_DB only creates the 'kaleidoscope' database when the data directory
+# is first initialized. With an existing data directory, create it once with:
+#   PGPASSWORD=postgres psql -h localhost -p 5443 -U postgres -c "CREATE DATABASE kaleidoscope"
+#
+# Data is stored on the host under $KALEIDOSCOPE_DATA_DIR (default /data/kaleidoscope).
+# Override it in the shell or in a .env file next to this compose file, e.g.:
+#   KALEIDOSCOPE_DATA_DIR=$HOME/kaleidoscope-data docker compose -f src/dev/docker-compose.yml up -d
+#
+# pgAdmin runs as uid 5050, so before the first start:
+#   sudo mkdir -p ${KALEIDOSCOPE_DATA_DIR:-/data/kaleidoscope}/pgadmin && sudo chown 5050:5050 ${KALEIDOSCOPE_DATA_DIR:-/data/kaleidoscope}/pgadmin
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: kaleidoscope-postgres
+    ports:
+      - "5443:5432"
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: kaleidoscope
+    volumes:
+      # Postgres 18+ images keep PGDATA under /var/lib/postgresql/<version>/docker
+      - ${KALEIDOSCOPE_DATA_DIR:-/data/kaleidoscope}/postgresql:/var/lib/postgresql
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: kaleidoscope-pgadmin
+    # Host networking: UI at http://localhost:5280,
+    # and Postgres is reachable from pgAdmin at localhost:5443
+    network_mode: host
+    environment:
+      PGADMIN_LISTEN_PORT: 5280
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    volumes:
+      - ${KALEIDOSCOPE_DATA_DIR:-/data/kaleidoscope}/pgadmin:/var/lib/pgadmin
+    depends_on:
+      - postgres

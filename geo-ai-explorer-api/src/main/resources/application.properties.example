@@ -35,6 +35,16 @@ explorer.search=jena
 
 management.endpoints.web.exposure.include=health,info
 
+# PostgreSQL database for projects, facts and conversations. Flyway creates and
+# migrates the schema on startup (src/main/resources/db/migration); Hibernate
+# only validates it. Each setting can also come from the environment, e.g.
+# SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD.
+# The URL below matches the local container in src/dev/docker-compose.yml.
+spring.datasource.url=jdbc:postgresql://localhost:5443/kaleidoscope
+spring.datasource.username=postgres
+spring.datasource.password=postgres
+spring.jpa.hibernate.ddl-auto=validate
+
 # Disable authentication (Don't deploy this)
 spring.profiles.active=dev
 

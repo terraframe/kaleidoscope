@@ -28,6 +28,7 @@ The main technologies are:
 - **AI:** Amazon Bedrock
 - **Knowledge graph:** RDF and GeoSPARQL, served by Amazon Neptune (Apache Jena Fuseki for local development)
 - **Search:** OpenSearch, used for name resolution
+- **Database:** PostgreSQL, for projects, facts and conversations, with the schema managed by Flyway
 
 ## Repository structure
 
@@ -38,8 +39,21 @@ The main technologies are:
 | `agents` | Instructions and SPARQL prompts for the chat and map agents |
 | `lambda` | AWS Lambda functions for SPARQL, schema lookup, name resolution, and Neptune-to-OpenSearch replication |
 | `src/build` | Build and packaging configuration, including Fuseki and the web app |
+| `src/dev` | Docker Compose file for the local development database |
 | `doc` | Sample datasets and supporting material |
 | `launches` | Eclipse launch configurations |
+
+## Database
+
+The API stores projects, facts and conversations in PostgreSQL. For local development, start the database with:
+
+```
+docker compose -f src/dev/docker-compose.yml up -d
+```
+
+This runs PostgreSQL on port 5443 with a `kaleidoscope` database (user and password `postgres`), plus pgAdmin at http://localhost:5280. The connection settings are in `geo-ai-explorer-api/src/main/resources/application.properties.example`; in a deployment, set them with the `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` environment variables.
+
+Flyway creates and upgrades the schema when the API starts. To change the schema, add a new migration, such as `V2__add_column.sql`, to `geo-ai-explorer-api/src/main/resources/db/migration`; never edit one that has already been applied. Hibernate checks on startup that the schema matches the entities. The tests run the same migrations on an in-memory H2 database in PostgreSQL mode, so they need no database server.
 
 ## Related projects
 
