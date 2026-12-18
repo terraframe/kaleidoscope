@@ -58,7 +58,6 @@ describe('ReportSetupComponent', () => {
   let fixture: ComponentFixture<ReportSetupComponent>;
   let http: HttpTestingController;
   let report: ReportSelection;
-  let changed: jasmine.Spy;
 
   /** Lets pending promise callbacks run (the app is zoneless, so whenStable doesn't wait for them). */
   const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -79,8 +78,6 @@ describe('ReportSetupComponent', () => {
     fixture.componentRef.setInput('projects', PROJECTS);
     fixture.componentRef.setInput('projectsLoaded', true);
     fixture.componentRef.setInput('facts', FACTS);
-    changed = jasmine.createSpy('changed');
-    component.changed.subscribe(changed);
     fixture.detectChanges();
   });
 
@@ -96,7 +93,6 @@ describe('ReportSetupComponent', () => {
 
     expect(report.factIds).toEqual([]);
     expect(component.factsInSection(section)).toEqual([]);
-    expect(changed).toHaveBeenCalled();
   });
 
   it('assigns facts to template sections', () => {
@@ -367,6 +363,46 @@ describe('ReportSetupComponent', () => {
       component.onExploreForFacts();
 
       expect(explore).toHaveBeenCalledWith(2);
+    });
+  });
+
+  describe('Save', () => {
+    const button = (): HTMLButtonElement => fixture.nativeElement.querySelector('.report-setup-save button');
+
+    it('is disabled and shows Saved when there is nothing to save', () => {
+      expect(button().disabled).toBeTrue();
+      expect(button().textContent).toContain('Saved');
+    });
+
+    it('asks to save when there are unsaved changes', () => {
+      const save = jasmine.createSpy('save');
+      component.save.subscribe(save);
+
+      fixture.componentRef.setInput('dirty', true);
+      fixture.detectChanges();
+
+      expect(button().disabled).toBeFalse();
+      expect(button().textContent).toContain('Save');
+
+      button().click();
+
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it('is disabled while saving', () => {
+      const save = jasmine.createSpy('save');
+      component.save.subscribe(save);
+
+      fixture.componentRef.setInput('dirty', true);
+      fixture.componentRef.setInput('saving', true);
+      fixture.detectChanges();
+
+      expect(button().disabled).toBeTrue();
+      expect(button().textContent).toContain('Saving');
+
+      component.onSave();
+
+      expect(save).not.toHaveBeenCalled();
     });
   });
 });

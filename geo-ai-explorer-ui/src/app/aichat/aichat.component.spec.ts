@@ -78,11 +78,10 @@ describe('AichatComponent', () => {
 
   /** Starts a report chat with a template and project picked, as the setup panel would. */
   function startReport(templateId: string | null = 'PLAN_EVAL_234', projectId: number | null = 1) {
-    component.newConversation(true, 'report');
+    component.newConversation('report');
     const report = component.activeReport!;
     report.templateId = templateId;
     report.projectId = projectId;
-    component.saveConversations();
 
     return report;
   }
@@ -142,6 +141,26 @@ describe('AichatComponent', () => {
     expect(component.facts.map((f) => f.id)).toEqual([102, 201]);
     expect(report.factIds).toEqual([]);
     expect(report.sectionFacts[section.name]).toEqual([]);
+  });
+
+  it('does not count a deleted fact as an unsaved change of a saved setup', async () => {
+    const report = startReport();
+    const section = TEMPLATES.find((t) => t.id === 'PLAN_EVAL_234')!.sections[0];
+    report.factIds = [101];
+    report.sectionFacts = { [section.name]: [101] };
+
+    component.saveReportSetup();
+    http.expectOne((r) => r.url.endsWith('/report-selection')).flush({});
+    await settle();
+    expect(component.reportDirty).toBeFalse();
+
+    spyOn((component as any).confirmationService, 'confirm').and.callFake((options: any) => options.accept());
+    component.deleteFact(new Event('click'), component.facts[0]);
+    http.expectOne(apiBase() + 'api/facts/101').flush('Deleted Successfully');
+    await settle();
+
+    expect(report.factIds).toEqual([]);
+    expect(component.reportDirty).toBeFalse();
   });
 
   describe('Save to', () => {
@@ -224,7 +243,7 @@ describe('AichatComponent', () => {
 
   it('creates a report generation chat from the chooser', () => {
     component.toggleChatTypeChooser();
-    component.newConversation(true, 'report');
+    component.newConversation('report');
 
     expect(component.isReportChat).toBeTrue();
     expect(component.activeConversation?.title).toBe('New report');
@@ -238,35 +257,22 @@ describe('AichatComponent', () => {
     expect(component.choosingChatType).toBeFalse();
   });
 
-  it('keeps chat type and report selection across reloads', () => {
-    const report = startReport();
-    report.sectionNotes = { Introduction: 'Use the 2023 price level throughout.' };
-    component.saveConversations();
-    const id = component.activeConversationId;
-
-    const reloaded = TestBed.createComponent(AichatComponent).componentInstance;
-
-    expect(reloaded.activeConversationId).toBe(id);
-    expect(reloaded.isReportChat).toBeTrue();
-    expect(reloaded.activeReport?.templateId).toBe('PLAN_EVAL_234');
-    expect(reloaded.activeReport?.projectId).toBe(1);
-    expect(reloaded.activeReport?.sectionNotes).toEqual({ Introduction: 'Use the 2023 price level throughout.' });
-  });
-
-  it('shows the setup panel for report chats and saves its changes', () => {
+  it('shows the setup panel for report chats, with changes left unsaved until Save', () => {
     startReport(null, null);
     fixture.detectChanges();
 
     const setup = reportSetup();
     expect(setup.report).toBe(component.activeReport!);
     expect(setup.facts).toBe(component.facts);
+    expect(setup.dirty).toBeFalse();
 
     setup.selectTemplate('PLAN_EVAL_234');
+    fixture.detectChanges();
 
-    const reloaded = TestBed.createComponent(AichatComponent).componentInstance;
-    expect(reloaded.activeReport?.templateId).toBe('PLAN_EVAL_234');
+    expect(setup.dirty).toBeTrue();
+    http.expectNone((r) => r.url.endsWith('/report-selection'));
 
-    component.newConversation(true, 'exploration');
+    component.newConversation('exploration');
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(ReportSetupComponent))).toBeNull();
   });
@@ -332,7 +338,7 @@ describe('AichatComponent', () => {
   });
 
   it('has no add-to-report controls on Facts tab cards', () => {
-    component.newConversation(true, 'report');
+    component.newConversation('report');
     component.setActiveSidebarTab('facts');
     fixture.detectChanges();
 
@@ -416,6 +422,9 @@ describe('AichatComponent', () => {
 
       expect(confirm).not.toHaveBeenCalled();
       expect(report).toEqual(message.reportSelection!);
+      // Applied, but saved only when the user clicks Save
+      expect(component.reportDirty).toBeTrue();
+      http.expectNone((r) => r.url.endsWith('/report-selection'));
 
       // Editing the setup afterwards leaves the proposal as it was
       report.sectionFacts[sections()[0].name].pop();
@@ -554,11 +563,12 @@ describe('AichatComponent', () => {
 
   describe('saved conversations', () => {
     const URL = () => apiBase() + 'api/chat/conversations';
-    const summary = (sessionId: string, title: string, type = 'EXPLORATION') => ({
+    const summary = (sessionId: string, title: string, type = 'EXPLORATION', reportSelection: object | null = null) => ({
       sessionId,
       title,
       type,
       createdDate: '2026-01-02T03:04:05Z',
+      reportSelection,
     });
     const turn = (prompt: string, content: string) => [
       { type: 'USER', content: prompt, response: null, createdDate: '2026-01-02T03:04:05Z' },
@@ -572,9 +582,15 @@ describe('AichatComponent', () => {
       await settle();
     }
 
-    /** Opens the page again, with what the last one left in localStorage. */
+    async function flushMessages(sessionId: string, messages: object[] = []): Promise<void> {
+      http.expectOne({ method: 'GET', url: URL() + '/' + sessionId }).flush(messages);
+      await settle();
+    }
+
+    /** Opens the page again. */
     function reload(): void {
-      component = TestBed.createComponent(AichatComponent).componentInstance;
+      fixture = TestBed.createComponent(AichatComponent);
+      component = fixture.componentInstance;
     }
 
     /** Asks a question and answers it. */
@@ -588,67 +604,93 @@ describe('AichatComponent', () => {
       await settle();
     }
 
-    it('lists the conversations saved on the server and loads one when it is opened', async () => {
+    it('opens the newest saved conversation in place of the empty chat, and loads its messages', async () => {
+      expect(titles()).toEqual(['New chat']);
+
       await flushList([summary('s1', 'Levees'), summary('s2', 'My report', 'REPORT')]);
 
-      expect(titles()).toEqual(['New chat', 'Levees', 'My report']);
-      expect(component.conversations[2].type).toBe('report');
-      expect(component.conversations[2].report).toBeDefined();
-
-      component.selectConversation(component.conversations[1].id);
+      expect(titles()).toEqual(['Levees', 'My report']);
+      expect(component.conversations[1].type).toBe('report');
+      expect(component.conversations[1].report).toBeDefined();
+      expect(component.activeConversation!.sessionId).toBe('s1');
       expect(component.loading).toBeTrue();
 
-      http.expectOne(URL() + '/s1').flush(turn('How many?', 'There are 3'));
-      await settle();
+      await flushMessages('s1', turn('How many?', 'There are 3'));
 
       expect(component.loading).toBeFalse();
       expect(texts()).toEqual(['How many?', 'There are 3']);
       expect(component.renderedMessages.length).toBe(2);
     });
 
-    it('hides a conversation the server stops listing, and brings it back with its report setup', async () => {
-      await flushList([summary('s1', 'My report', 'REPORT')]);
-      component.conversations.find((c) => c.sessionId === 's1')!.report!.templateId = 'PLAN_EVAL_234';
-      component.saveConversations();
+    it('fetches a conversation\'s messages only the first time it is opened', async () => {
+      await flushList([summary('s1', 'Levees'), summary('s2', 'Dams')]);
+      await flushMessages('s1', turn('How many?', 'There are 3'));
 
-      reload();
-      await flushList([]);
-      expect(titles()).toEqual(['New chat']);
+      component.selectConversation(component.conversations[1].id);
+      await flushMessages('s2', turn('Where?', 'Here'));
+      component.selectConversation(component.conversations[0].id);
 
-      reload();
-      expect(titles()).not.toContain('My report');
-      await flushList([summary('s1', 'My report', 'REPORT')]);
-
-      expect(component.conversations.find((c) => c.sessionId === 's1')!.report!.templateId).toBe('PLAN_EVAL_234');
+      http.expectNone({ method: 'GET', url: URL() + '/s1' });
+      expect(texts()).toEqual(['How many?', 'There are 3']);
     });
 
-    it('keeps conversations when the list cannot be loaded', async () => {
+    it('keeps the empty chat when the user starts typing before the list arrives', async () => {
+      component.message = 'How many levees?';
+
       await flushList([summary('s1', 'Levees')]);
 
+      expect(titles()).toEqual(['New chat', 'Levees']);
+      expect(component.message).toBe('How many levees?');
+      http.expectNone({ method: 'GET', url: URL() + '/s1' });
+    });
+
+    it('opens the conversation that was open last time', async () => {
+      await flushList([summary('s1', 'Levees'), summary('s2', 'Dams')]);
+      await flushMessages('s1');
+      component.selectConversation(component.conversations[1].id);
+      await flushMessages('s2');
+
       reload();
+      await flushList([summary('s1', 'Levees'), summary('s2', 'Dams')]);
+
+      expect(component.activeConversation!.sessionId).toBe('s2');
+      await flushMessages('s2');
+
+      // One the server no longer has falls back to the newest
+      reload();
+      await flushList([summary('s1', 'Levees')]);
+      expect(component.activeConversation!.sessionId).toBe('s1');
+    });
+
+    it('keeps nothing of conversations in localStorage, and removes what older versions kept there', async () => {
+      await flushList([]);
+      localStorage.setItem('aichat.conversations.v1', '[]');
+      localStorage.setItem('aichat.activeConversationId.v1', 'x');
+
+      reload();
+      await flushList([summary('s1', 'Levees')]);
+      component.message = 'draft';
+
+      expect(localStorage.getItem('aichat.conversations.v1')).toBeNull();
+      expect(localStorage.getItem('aichat.activeConversationId.v1')).toBeNull();
+      expect(localStorage.getItem('aichat.activeSessionId.v2')).toBe('s1');
+    });
+
+    it('removes a conversation the server stops listing', async () => {
+      await flushList([summary('s1', 'Levees'), summary('s2', 'Dams')]);
+      await flushMessages('s1');
+
+      (component as any).syncConversations();
+      await flushList([summary('s1', 'Levees')]);
+
+      expect(titles()).toEqual(['Levees']);
+    });
+
+    it('starts with an empty chat when the list cannot be loaded', async () => {
       http.expectOne(URL()).flush('', { status: 500, statusText: 'Error' });
       await settle();
 
-      expect(titles()).toContain('Levees');
-    });
-
-    it('keeps the copy in this browser when the server has fewer answers', async () => {
-      await flushList([]);
-      const conversation = component.activeConversation!;
-      const message = { mappable: false, purpose: 'standard' as const, statements: [] };
-      conversation.messages = [
-        { ...message, id: 'u1', sender: 'user', text: 'old' },
-        { ...message, id: 'a1', sender: 'system', text: 'old answer' },
-        { ...message, id: 'u2', sender: 'user', text: 'new' },
-        { ...message, id: 'a2', sender: 'system', text: 'new answer' },
-      ];
-      conversation.saved = true;
-
-      component.selectConversation(conversation.id);
-      http.expectOne(URL() + '/' + conversation.sessionId).flush(turn('new', 'new answer'));
-      await settle();
-
-      expect(texts()).toEqual(['old', 'old answer', 'new', 'new answer']);
+      expect(titles()).toEqual(['New chat']);
     });
 
     it('marks a conversation saved after its first answer and sends the title it is shown under', async () => {
@@ -666,6 +708,7 @@ describe('AichatComponent', () => {
 
     it('renames on the server, and goes back to the old title when that fails', async () => {
       await flushList([summary('s1', 'Levees')]);
+      await flushMessages('s1');
       const conversation = component.conversations.find((c) => c.sessionId === 's1')!;
 
       component.startEditingConversationTitle(new Event('click'), conversation);
@@ -683,6 +726,7 @@ describe('AichatComponent', () => {
 
     it('removes a conversation only once the server has deleted it', async () => {
       await flushList([summary('s1', 'Levees')]);
+      await flushMessages('s1');
       const conversation = component.conversations.find((c) => c.sessionId === 's1')!;
       spyOn((component as any).confirmationService, 'confirm').and.callFake((options: any) => options.accept());
       const event = { stopPropagation: () => {}, currentTarget: null } as any;
@@ -715,6 +759,89 @@ describe('AichatComponent', () => {
 
       http.expectOne({ method: 'DELETE', url: URL() + '/' + sessionId });
       expect(component.activeConversation!.messages).toEqual([]);
+    });
+
+    describe('report setup', () => {
+      const SELECTION = {
+        templateId: 'PLAN_EVAL_234',
+        projectId: 1,
+        factIds: [101],
+        sectionFacts: { Introduction: [101] },
+        sectionNotes: { Introduction: 'Use the 2023 price level throughout.' },
+      };
+
+      const saveRequest = (sessionId: string) =>
+        http.expectOne({ method: 'PUT', url: URL() + '/' + sessionId + '/report-selection' });
+
+      it('comes back from the server as it was saved, with nothing to save', async () => {
+        await flushList([summary('s1', 'My report', 'REPORT', SELECTION)]);
+        await flushMessages('s1');
+
+        expect(component.isReportChat).toBeTrue();
+        expect(component.activeReport).toEqual(SELECTION);
+        expect(component.reportDirty).toBeFalse();
+
+        component.activeReport!.sectionNotes['Introduction'] = 'Changed';
+        expect(component.reportDirty).toBeTrue();
+      });
+
+      it('is saved when the user clicks Save, which saves a report not asked anything yet', async () => {
+        await flushList([]);
+        const report = startReport();
+        const conversation = component.activeConversation!;
+        fixture.detectChanges();
+        expect(component.reportDirty).toBeTrue();
+
+        reportSetup().onSave();
+
+        const request = saveRequest(conversation.sessionId);
+        expect(request.request.body).toEqual({
+          title: 'New report',
+          reportSelection: { templateId: 'PLAN_EVAL_234', projectId: 1, factIds: [], sectionFacts: {}, sectionNotes: {} },
+        });
+        expect(component.reportSaving).toBeTrue();
+
+        // A change made while it saves is still unsaved afterwards
+        report.sectionNotes = { Introduction: 'More' };
+        request.flush(summary(conversation.sessionId, 'New report', 'REPORT'));
+        await settle();
+
+        expect(component.reportSaving).toBeFalse();
+        expect(conversation.saved).toBeTrue();
+        expect(component.reportDirty).toBeTrue();
+
+        delete report.sectionNotes['Introduction'];
+        expect(component.reportDirty).toBeFalse();
+        expect(localStorage.getItem('aichat.activeSessionId.v2')).toBe(conversation.sessionId);
+      });
+
+      it('keeps the changes when saving fails', async () => {
+        await flushList([]);
+        const report = startReport();
+        const conversation = component.activeConversation!;
+
+        component.saveReportSetup();
+        saveRequest(conversation.sessionId).flush('', { status: 500, statusText: 'Error' });
+        await settle();
+
+        expect(report.templateId).toBe('PLAN_EVAL_234');
+        expect(conversation.saved).toBeFalsy();
+        expect(component.reportDirty).toBeTrue();
+        expect(component.reportSaving).toBeFalse();
+      });
+
+      it('asks before the page is left with unsaved changes', async () => {
+        await flushList([]);
+        const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+
+        component.newConversation('report');
+        component.onBeforeUnload(event);
+        expect(event.defaultPrevented).toBeFalse();
+
+        component.activeReport!.templateId = 'PLAN_EVAL_234';
+        component.onBeforeUnload(event);
+        expect(event.defaultPrevented).toBeTrue();
+      });
     });
   });
 });

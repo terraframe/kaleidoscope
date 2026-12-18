@@ -204,14 +204,14 @@
           </div>
           @if (choosingChatType) {
             <div class="chat-type-chooser" role="group" aria-label="New chat type">
-              <button type="button" class="chat-type-option" (click)="newConversation(true, 'exploration')">
+              <button type="button" class="chat-type-option" (click)="newConversation('exploration')">
                 <fa-icon class="chat-type-icon" [icon]="explorationChatIcon"></fa-icon>
                 <span class="chat-type-text">
                   <span class="chat-type-name">Data exploration</span>
                   <span class="chat-type-description">Ask questions of the data and save findings as facts.</span>
                 </span>
               </button>
-              <button type="button" class="chat-type-option" (click)="newConversation(true, 'report')">
+              <button type="button" class="chat-type-option" (click)="newConversation('report')">
                 <fa-icon class="chat-type-icon report" [icon]="reportChatIcon"></fa-icon>
                 <span class="chat-type-text">
                   <span class="chat-type-name">Report generation</span>
@@ -290,7 +290,7 @@
           @if (activeSidebarTab === 'facts') {
             Facts are shared with everyone working on the project.
           } @else {
-            Chat history is saved to your account. Drafts and report setups stay in this browser.
+            Chat history and saved report setups are stored in your account.
             @if (appVersion) {
               <span class="sidebar-version" [title]="appBuildTime ? 'Built ' + (appBuildTime | date: 'medium') : ''">
                 v{{ appVersion }}
@@ -319,7 +319,9 @@
           [projectsLoaded]="projectsLoaded"
           [facts]="facts"
           [loading]="loading"
-          (changed)="saveConversations()"
+          [dirty]="reportDirty"
+          [saving]="reportSaving"
+          (save)="saveReportSetup()"
           (projectCreated)="onProjectCreated($event)"
           (exploreForFacts)="exploreForFacts($event)"
           (generate)="generateReport($event)"

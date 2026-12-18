@@ -56,18 +56,6 @@ export interface ChatMessage {
    * report setup panel. Only on report assistant answers.
    */
   reportSelection?: ReportSelection | null;
-
-  /**
-   * Set only while `loading` is true, on the placeholder message created
-   * for an in-flight chat/prompt job. Points at that job's status endpoint
-   * (see job-polling.util.ts) and is persisted to localStorage alongside
-   * the rest of the conversation, so that if the page is closed or
-   * reloaded before the job finishes, AichatComponent can resume polling
-   * it on the next boot -- or, if the server no longer recognizes the job
-   * (e.g. it restarted since), mark the message failed instead of leaving
-   * it stuck on a permanent busy spinner. Cleared once the job settles.
-   */
-  pendingStatusUrl?: string;
 }
 
 export interface ServerChatResponse {
@@ -91,6 +79,8 @@ export interface SavedConversation {
   type: 'EXPLORATION' | 'REPORT';
   /** ISO-8601 timestamp. */
   createdDate: string;
+  /** The report setup as the user last saved it; null until they do, and for other conversations. */
+  reportSelection?: ReportSelection | null;
 }
 
 /** One message of a saved conversation, from GET api/chat/conversations/{sessionId}. */

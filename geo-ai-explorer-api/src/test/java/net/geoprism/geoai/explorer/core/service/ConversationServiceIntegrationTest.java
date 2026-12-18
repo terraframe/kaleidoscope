@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +23,7 @@ import net.geoprism.geoai.explorer.core.model.ConversationType;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
 import net.geoprism.geoai.explorer.core.model.HistoryMessageType;
 import net.geoprism.geoai.explorer.core.model.Message;
+import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.repository.ConversationMessageRepository;
 import net.geoprism.geoai.explorer.core.repository.ConversationRepository;
 import tools.jackson.databind.json.JsonMapper;
@@ -213,5 +215,80 @@ public class ConversationServiceIntegrationTest
 
     assertEquals(404, assertThrows(GenericRestException.class, () -> service.rename("bob", "s1", "Mine")).getStatus());
     assertEquals("first", service.list("alice").get(0).getTitle());
+  }
+
+  private ReportSelection selection()
+  {
+    return ReportSelection.builder() //
+        .templateId("flood") //
+        .projectId(7L) //
+        .factIds(List.of(1L, 2L)) //
+        .sectionFacts(Map.of("Summary", List.of(2L))) //
+        .sectionNotes(Map.of("Summary", "x".repeat(20_000))) //
+        .build();
+  }
+
+  private ReportSelection savedSelection(String username, String sessionId)
+  {
+    entityManager.flush();
+    entityManager.clear();
+
+    String json = conversations.findByUsernameAndSessionId(username, sessionId).orElseThrow().getReportSelection();
+
+    return JsonMapper.shared().readValue(json, ReportSelection.class);
+  }
+
+  @Test
+  public void testSaveReportSelection_CreatesConversationNotAskedYet()
+  {
+    service.saveReportSelection("alice", "s1", " New report ", selection());
+
+    Conversation saved = service.list("alice").get(0);
+
+    assertEquals("New report", saved.getTitle());
+    assertEquals(ConversationType.REPORT, saved.getType());
+    assertEquals(selection(), savedSelection("alice", "s1"));
+    assertTrue(messagesOf("alice", "s1").isEmpty());
+  }
+
+  @Test
+  public void testSaveReportSelection_ReplacesSetupAndKeepsTitle()
+  {
+    service.recordTurn("alice", "s1", ConversationType.REPORT, "Write a report", answer("one"));
+    service.saveReportSelection("alice", "s1", "Ignored", selection());
+    service.saveReportSelection("alice", "s1", "Ignored", ReportSelection.builder().build());
+
+    assertEquals("Write a report", service.list("alice").get(0).getTitle());
+    assertEquals(ReportSelection.builder().build(), savedSelection("alice", "s1"));
+  }
+
+  @Test
+  public void testSaveReportSelection_KeptOnLaterTurns()
+  {
+    service.saveReportSelection("alice", "s1", "New report", selection());
+    service.recordTurn("alice", "s1", ConversationType.REPORT, "Write a report", answer("one"));
+
+    assertEquals("New report", service.list("alice").get(0).getTitle());
+    assertEquals(selection(), savedSelection("alice", "s1"));
+    assertEquals(2, messagesOf("alice", "s1").size());
+  }
+
+  @Test
+  public void testSaveReportSelection_RejectsExplorationConversation()
+  {
+    service.recordTurn("alice", "s1", ConversationType.EXPLORATION, "first", answer("one"));
+
+    assertEquals(400, assertThrows(GenericRestException.class, () -> service.saveReportSelection("alice", "s1", "Mine", selection())).getStatus());
+    assertNull(conversations.findByUsernameAndSessionId("alice", "s1").orElseThrow().getReportSelection());
+  }
+
+  @Test
+  public void testSaveReportSelection_DoesNotTouchAnotherUsersConversation()
+  {
+    service.recordTurn("alice", "s1", ConversationType.REPORT, "first", answer("one"));
+    service.saveReportSelection("bob", "s1", "Mine", selection());
+
+    assertNull(conversations.findByUsernameAndSessionId("alice", "s1").orElseThrow().getReportSelection());
+    assertEquals(selection(), savedSelection("bob", "s1"));
   }
 }

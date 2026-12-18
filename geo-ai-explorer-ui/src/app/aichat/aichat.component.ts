@@ -62,10 +62,11 @@ import { ReportSetupComponent } from './report-setup/report-setup.component';
 import { removeFactFromSelection } from './report-setup/report-selection.util';
 
 /**
- * A conversation in the sidebar. Its title and messages are saved on the
- * server once its first question is answered. The rest (draft, report setup,
- * an answer still being written) only exists in this browser's localStorage,
- * which also keeps a copy of the messages.
+ * A conversation in the sidebar. It is saved on the server once its first
+ * question is answered, or once its report setup is saved. Its title,
+ * messages and saved report setup come from there; a draft, unsaved report
+ * setup changes and an answer still being written only last until the page
+ * is reloaded.
  */
 interface ChatConversation {
   id: string;
@@ -78,15 +79,17 @@ interface ChatConversation {
   type: ChatType;
   /** Only set when type is 'report'. */
   report?: ReportSelection;
+  /**
+   * The report setup as it was last saved on the server, to tell whether
+   * `report` has unsaved changes. Unset until it is saved.
+   */
+  savedReport?: ReportSelection;
+  /** True while the report setup is being saved. */
+  savingReport?: boolean;
   /** True once the server is known to have this conversation. */
   saved?: boolean;
-  /**
-   * Set on a saved conversation the server no longer lists for this user: it
-   * was deleted elsewhere, or belongs to another user of this browser. It is
-   * hidden rather than removed, so its owner gets their report setup and
-   * draft back when they log in again.
-   */
-  hidden?: boolean;
+  /** False for a saved conversation whose messages haven't been fetched yet. */
+  messagesLoaded: boolean;
 }
 
 type SidebarTab = 'chat' | 'queries' | 'facts';
@@ -136,8 +139,10 @@ export class AichatComponent {
    */
   readonly MAX_MESSAGES_PER_CONVERSATION = 20;
 
-  private readonly STORAGE_KEY = 'aichat.conversations.v1';
-  private readonly ACTIVE_CONVERSATION_STORAGE_KEY = 'aichat.activeConversationId.v1';
+  /** Where conversations were kept before the server saved them; cleared on startup. */
+  private readonly LEGACY_STORAGE_KEYS = ['aichat.conversations.v1', 'aichat.activeConversationId.v1'];
+  /** The session id of the conversation that was open, to open it again on the next visit. */
+  private readonly ACTIVE_SESSION_STORAGE_KEY = 'aichat.activeSessionId.v2';
   private readonly ACTIVE_SIDEBAR_TAB_STORAGE_KEY = 'aichat.activeSidebarTab.v1';
   private readonly SIDEBAR_WIDTH_STORAGE_KEY = 'aichat.sidebarWidth.v1';
   private readonly minSidebarWidthPx = 280;
@@ -172,10 +177,10 @@ export class AichatComponent {
   onReportTemplatesChange: Subscription;
 
   public conversations: ChatConversation[] = [];
-  /** Kept in localStorage but not shown; see ChatConversation.hidden. */
-  private hiddenConversations: ChatConversation[] = [];
   /** Deleted or erased since the page loaded, so a list requested earlier can't bring them back. */
   private deletedSessionIds = new Set<string>();
+  /** The empty chat shown while the saved conversations load; see openRememberedConversation. */
+  private startupConversationId: string | null = null;
   public activeConversationId: string | null = null;
   public renderedMessages: RenderedChatMessage[] = [];
 
@@ -269,9 +274,10 @@ export class AichatComponent {
     this.appBuildTime = versionTag?.dataset['buildTime'] || null;
     this.activeSidebarTab = this.loadActiveSidebarTab();
 
-    this.loadConversations();
-    this.reconcilePendingJobs();
-    this.syncConversations().then(() => this.loadSavedMessages(this.activeConversation));
+    this.removeLegacyConversations();
+    this.newDefaultConversation();
+    this.startupConversationId = this.activeConversationId;
+    this.syncConversations(true);
 
     this.onWorkflowStepChange = combineLatest([this.workflowStep$, this.workflowData$]).subscribe(([step, data]) => {
       if (step === WorkflowStep.FullScreenChat && data != null) {
@@ -423,7 +429,6 @@ export class AichatComponent {
 
     if (conversation) {
       conversation.draft = value;
-      this.saveConversations();
     }
   }
 
@@ -445,102 +450,40 @@ export class AichatComponent {
 
   /** Starts a new conversation of the same kind as the active one. */
   startFreshConversation(): void {
-    this.newConversation(true, this.activeConversation?.type ?? 'exploration');
+    this.newConversation(this.activeConversation?.type ?? 'exploration');
   }
 
-  saveConversations(): void {
-    try {
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify([...this.conversations, ...this.hiddenConversations]));
+  /** Remembers the open conversation for the next visit, if the server has it. */
+  private rememberActiveConversation(): void {
+    const conversation = this.activeConversation;
 
-      if (this.activeConversationId) {
-        localStorage.setItem(this.ACTIVE_CONVERSATION_STORAGE_KEY, this.activeConversationId);
+    try {
+      if (conversation?.saved) {
+        localStorage.setItem(this.ACTIVE_SESSION_STORAGE_KEY, conversation.sessionId);
       } else {
-        localStorage.removeItem(this.ACTIVE_CONVERSATION_STORAGE_KEY);
+        localStorage.removeItem(this.ACTIVE_SESSION_STORAGE_KEY);
       }
     } catch (error) {
-      console.warn('Failed to save AI chat conversations to localStorage', error);
+      console.warn('Failed to remember the active AI chat conversation', error);
     }
   }
 
-  private loadConversations(): void {
-    const rawConversations = localStorage.getItem(this.STORAGE_KEY);
-    const rawActiveConversationId = localStorage.getItem(this.ACTIVE_CONVERSATION_STORAGE_KEY);
-
-    if (!rawConversations) {
-      this.newDefaultConversation();
-      return;
-    }
-
+  /** Removes the copies of conversations kept in this browser before the server saved them. */
+  private removeLegacyConversations(): void {
     try {
-      const conversations = JSON.parse(rawConversations) as ChatConversation[];
-
-      if (!Array.isArray(conversations) || conversations.length === 0) {
-        this.resetStoredConversationsToDefault();
-        return;
-      }
-
-      const stored: ChatConversation[] = conversations.map((c) => ({
-        id: c.id ?? uuidv4(),
-        title: c.title ?? 'New chat',
-        sessionId: c.sessionId ?? uuidv4(),
-        // Messages saved before `statements` existed don't have it
-        messages: Array.isArray(c.messages)
-          ? c.messages.map((message) => parseText({ ...message, statements: message.statements ?? [] }))
-          : [],
-        draft: c.draft ?? '',
-        loading: false,
-        createdAt: c.createdAt ?? Date.now(),
-        type: c.type === 'report' ? 'report' : 'exploration',
-        report: c.type === 'report' ? this.normalizeReportSelection(c.report) : undefined,
-        saved: c.saved === true,
-        hidden: c.hidden === true,
-      }));
-
-      this.hiddenConversations = stored.filter((c) => c.hidden);
-      this.conversations = stored.filter((c) => !c.hidden);
-
-      const hasRealChatHistory = this.conversations.some(
-        (c) =>
-          c.saved ||
-          c.messages.some((m) => m.purpose === 'standard') ||
-          c.draft.trim().length > 0 ||
-          c.type === 'report'
-      );
-
-      if (!hasRealChatHistory) {
-        this.resetStoredConversationsToDefault();
-        return;
-      }
-
-      const activeStillExists = this.conversations.some((c) => c.id === rawActiveConversationId);
-
-      this.activeConversationId = activeStillExists ? rawActiveConversationId : this.conversations[0].id;
-
-      this.refreshRenderedMessages();
-      this.saveConversations();
+      this.LEGACY_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
     } catch (error) {
-      console.warn('Failed to load AI chat conversations from localStorage', error);
-      this.resetStoredConversationsToDefault();
+      console.warn('Failed to remove old AI chat conversations from localStorage', error);
     }
-  }
-
-  private resetStoredConversationsToDefault(): void {
-    localStorage.removeItem(this.STORAGE_KEY);
-    localStorage.removeItem(this.ACTIVE_CONVERSATION_STORAGE_KEY);
-
-    this.conversations = [];
-    this.activeConversationId = null;
-
-    this.newDefaultConversation();
   }
 
   /**
    * Brings the sidebar in line with the conversations saved on the server:
-   * adds the ones this browser doesn't have, takes over their titles, and
-   * hides the ones the server no longer lists. Conversations that were never
-   * saved (new ones, and chats from before the server saved them) stay.
+   * adds the ones not shown yet, takes over their titles, and removes the ones
+   * the server no longer lists. Conversations not saved yet stay. On startup
+   * (`initial`), it also opens the conversation that was open last time.
    */
-  private syncConversations(): Promise<void> {
+  private syncConversations(initial = false): Promise<void> {
     // One that gets saved while the list is on its way isn't missing from it
     const expected = new Set(this.conversations.filter((c) => c.saved).map((c) => c.sessionId));
 
@@ -555,38 +498,71 @@ export class AichatComponent {
           }
         }
 
-        for (const conversation of this.conversations) {
-          conversation.hidden =
-            expected.has(conversation.sessionId) && !listed.has(conversation.sessionId) && !conversation.loading;
+        // Deleted elsewhere
+        this.conversations = this.conversations
+          .filter((c) => !(expected.has(c.sessionId) && !listed.has(c.sessionId) && !c.loading))
+          .sort((a, b) => b.createdAt - a.createdAt);
+
+        if (initial) {
+          this.openRememberedConversation();
         }
 
-        this.hiddenConversations.push(...this.conversations.filter((c) => c.hidden));
-        this.conversations = this.conversations.filter((c) => !c.hidden).sort((a, b) => b.createdAt - a.createdAt);
-
         if (this.conversations.length === 0) {
-          this.newDefaultConversation(false);
+          this.newDefaultConversation();
         } else if (!this.activeConversation) {
           this.activeConversationId = this.conversations[0].id;
         }
 
         this.refreshRenderedMessages();
-        this.saveConversations();
+        this.rememberActiveConversation();
+        this.loadSavedMessages(this.activeConversation);
       })
       .catch((error) => this.errorService.handleError(error));
   }
 
-  private mergeSavedConversation(summary: SavedConversation): void {
-    const hidden = this.hiddenConversations.find((c) => c.sessionId === summary.sessionId);
+  /**
+   * Replaces the empty chat shown while the list loaded with the conversation
+   * that was open last time, or else the newest one. Leaves it if the user has
+   * started using it, or moved on from it, in the meantime.
+   */
+  private openRememberedConversation(): void {
+    const placeholder = this.activeConversation;
 
-    if (hidden) {
-      this.hiddenConversations = this.hiddenConversations.filter((c) => c !== hidden);
-      this.conversations.push(hidden);
+    if (
+      !placeholder ||
+      placeholder.id !== this.startupConversationId ||
+      placeholder.saved ||
+      placeholder.loading ||
+      placeholder.messages.length > 0 ||
+      placeholder.draft.trim().length > 0
+    ) {
+      return;
     }
 
+    const others = this.conversations.filter((c) => c !== placeholder);
+
+    if (others.length === 0) {
+      return;
+    }
+
+    let remembered: string | null = null;
+
+    try {
+      remembered = localStorage.getItem(this.ACTIVE_SESSION_STORAGE_KEY);
+    } catch (error) {
+      console.warn('Failed to read the active AI chat conversation', error);
+    }
+
+    this.conversations = others;
+    this.activeConversationId = (others.find((c) => c.sessionId === remembered) ?? others[0]).id;
+  }
+
+  private mergeSavedConversation(summary: SavedConversation): void {
     const conversation = this.conversations.find((c) => c.sessionId === summary.sessionId);
 
     if (!conversation) {
       const type: ChatType = summary.type === 'REPORT' ? 'report' : 'exploration';
+      const saved = summary.reportSelection ?? undefined;
 
       this.conversations.push({
         id: uuidv4(),
@@ -597,8 +573,10 @@ export class AichatComponent {
         loading: false,
         createdAt: Date.parse(summary.createdDate),
         type,
-        report: type === 'report' ? this.normalizeReportSelection(undefined) : undefined,
+        report: type === 'report' ? this.normalizeReportSelection(saved) : undefined,
+        savedReport: type === 'report' && saved ? this.copyReportSelection(this.normalizeReportSelection(saved)) : undefined,
         saved: true,
+        messagesLoaded: false,
       });
     } else if (conversation.saved) {
       conversation.title = summary.title;
@@ -614,19 +592,13 @@ export class AichatComponent {
     }
   }
 
-  /**
-   * Fetches a saved conversation's messages when it is opened. The copy in
-   * this browser is kept unless the server has more answers: it can be the
-   * more complete one, for a chat started before the server saved them.
-   */
+  /** Fetches a saved conversation's messages the first time it is opened. */
   private loadSavedMessages(conversation: ChatConversation | undefined): void {
-    if (!conversation?.saved || conversation.loading) {
+    if (!conversation?.saved || conversation.messagesLoaded || conversation.loading) {
       return;
     }
 
     const sessionId = conversation.sessionId;
-    const countAnswers = (messages: ChatMessage[]) =>
-      messages.filter((m) => m.sender === 'system' && m.purpose === 'standard' && !m.loading).length;
 
     // Also keeps the user from asking something before the history to send with it is here
     conversation.loading = true;
@@ -634,18 +606,10 @@ export class AichatComponent {
     this.chatService
       .loadConversation(sessionId)
       .then((messages) => {
-        if (conversation.sessionId !== sessionId || countAnswers(messages) <= countAnswers(conversation.messages)) {
-          return;
+        if (conversation.sessionId === sessionId) {
+          conversation.messages = messages.map((m) => (m.sender === 'user' ? m : parseText(m)));
+          conversation.messagesLoaded = true;
         }
-
-        // The server only has the text sent to the agent
-        const displayTexts = new Map(
-          conversation.messages.filter((m) => m.displayText).map((m) => [m.text, m.displayText])
-        );
-
-        conversation.messages = messages.map((m) =>
-          m.sender === 'user' ? { ...m, displayText: displayTexts.get(m.text) } : parseText(m)
-        );
       })
       .catch((error) => this.errorService.handleError(error))
       .finally(() => {
@@ -653,7 +617,6 @@ export class AichatComponent {
         if (conversation.sessionId === sessionId) {
           conversation.loading = false;
           this.refreshRenderedMessages();
-          this.saveConversations();
         }
       });
   }
@@ -665,7 +628,6 @@ export class AichatComponent {
     this.chatService.renameConversation(conversation.sessionId, title).catch((error) => {
       if (conversation.title === title) {
         conversation.title = previousTitle;
-        this.saveConversations();
       }
 
       this.errorService.handleError(error);
@@ -726,7 +688,7 @@ export class AichatComponent {
     this.choosingChatType = !this.choosingChatType;
   }
 
-  newConversation(save = true, type: ChatType = 'exploration'): void {
+  newConversation(type: ChatType = 'exploration'): void {
     const id = uuidv4();
 
     const conversation: ChatConversation = {
@@ -739,6 +701,7 @@ export class AichatComponent {
       createdAt: Date.now(),
       type,
       report: type === 'report' ? this.normalizeReportSelection(undefined) : undefined,
+      messagesLoaded: true,
     };
 
     this.conversations.unshift(conversation);
@@ -747,13 +710,10 @@ export class AichatComponent {
     this.choosingChatType = false;
     this.refreshRenderedMessages();
     this.saveActiveSidebarTab();
-
-    if (save) {
-      this.saveConversations();
-    }
+    this.rememberActiveConversation();
   }
 
-  private newDefaultConversation(save = true): void {
+  private newDefaultConversation(): void {
     const id = uuidv4();
 
     const conversation: ChatConversation = {
@@ -765,15 +725,12 @@ export class AichatComponent {
       loading: false,
       createdAt: Date.now(),
       type: 'exploration',
+      messagesLoaded: true,
     };
 
     this.conversations.unshift(conversation);
     this.activeConversationId = id;
     this.refreshRenderedMessages();
-
-    if (save) {
-      this.saveConversations();
-    }
   }
 
   selectConversation(id: string): void {
@@ -781,7 +738,7 @@ export class AichatComponent {
     this.activeSidebarTab = 'chat';
     this.refreshRenderedMessages();
     this.saveActiveSidebarTab();
-    this.saveConversations();
+    this.rememberActiveConversation();
     this.loadSavedMessages(this.activeConversation);
   }
 
@@ -854,11 +811,11 @@ export class AichatComponent {
     }
 
     if (this.conversations.length === 0) {
-      this.newConversation(false);
+      this.newConversation();
     }
 
     this.refreshRenderedMessages();
-    this.saveConversations();
+    this.rememberActiveConversation();
     this.loadSavedMessages(this.activeConversation);
   }
 
@@ -895,8 +852,6 @@ export class AichatComponent {
 
     this.editingConversationId = null;
     this.editingConversationTitle = '';
-
-    this.saveConversations();
   }
 
   cancelConversationTitleEdit(event?: Event): void {
@@ -986,30 +941,14 @@ export class AichatComponent {
     conversation.loading = true;
     this.refreshRenderedMessages();
 
-    this.saveConversations();
-
     const conversationId = conversation.id;
     const systemMessageId = system.id;
     const sessionId = conversation.sessionId;
 
     const request =
       conversation.type === 'report'
-        ? this.chatService.assistant(sessionId, message, history, conversation.report, (statusUrl) => {
-            // Persist the job's status URL onto the placeholder message so that
-            // if the page is closed or reloaded before the job settles,
-            // reconcilePendingJobs() can resume polling it (or fail it cleanly)
-            // on the next boot instead of leaving a permanent busy spinner.
-            system.pendingStatusUrl = statusUrl;
-            this.saveConversations();
-          })
-        : this.chatService.sendMessage(sessionId, message, history, (statusUrl) => {
-            // Persist the job's status URL onto the placeholder message so that
-            // if the page is closed or reloaded before the job settles,
-            // reconcilePendingJobs() can resume polling it (or fail it cleanly)
-            // on the next boot instead of leaving a permanent busy spinner.
-            system.pendingStatusUrl = statusUrl;
-            this.saveConversations();
-          });
+        ? this.chatService.assistant(sessionId, message, history, conversation.report)
+        : this.chatService.sendMessage(sessionId, message, history);
 
     request
       .then((response) => {
@@ -1036,11 +975,9 @@ export class AichatComponent {
             mapStatement: response.mapStatement ?? null,
             mapDescription: response.mapDescription ?? null,
             reportSelection: response.reportSelection ?? null,
-            pendingStatusUrl: undefined,
           });
 
           this.refreshRenderedMessages();
-          this.saveConversations();
         }
       })
       .catch((error) => {
@@ -1061,11 +998,9 @@ export class AichatComponent {
             text: 'An error occurred',
             loading: false,
             purpose: 'info',
-            pendingStatusUrl: undefined,
           };
 
           this.refreshRenderedMessages();
-          this.saveConversations();
         }
       })
       .finally(() => {
@@ -1074,103 +1009,8 @@ export class AichatComponent {
         if (targetConversation) {
           targetConversation.loading = false;
           this.refreshRenderedMessages();
-          this.saveConversations();
         }
       });
-  }
-
-  /**
-   * Runs once on startup, after conversations are loaded from localStorage.
-   *
-   * A conversation's "AI is thinking" placeholder message (`loading: true`)
-   * is persisted as part of the conversation, but the poll driving it lives
-   * only in memory -- so if the page was closed or reloaded while a
-   * chat/prompt job was in flight, that placeholder is loaded back with no
-   * request actually running behind it, and would otherwise sit there
-   * forever as a stuck busy spinner (loadConversations() resets the
-   * conversation-level `loading` flag, but not an individual message's).
-   *
-   * For each conversation left with such a message: if it has a
-   * `pendingStatusUrl`, resume polling that job -- this picks up right
-   * where things left off whether the job already finished while the page
-   * was away, is still running, or is no longer recognized by the server
-   * (e.g. it restarted), in which case it fails fast. If there's no
-   * `pendingStatusUrl` to check (an older message from before this was
-   * tracked, or one that never made it past being created), there's no way
-   * to ask the server about it, so it's failed closed instead of being
-   * left stuck.
-   */
-  private reconcilePendingJobs(): void {
-    let hadUnresolvableStuckMessage = false;
-
-    for (const conversation of this.conversations) {
-      const stuckMessage = conversation.messages.find((m) => m.loading);
-
-      if (!stuckMessage) {
-        continue;
-      }
-
-      if (stuckMessage.pendingStatusUrl) {
-        this.resumePendingMessage(conversation, stuckMessage, stuckMessage.pendingStatusUrl);
-      } else {
-        conversation.loading = false;
-        this.failStuckMessage(conversation, stuckMessage);
-        hadUnresolvableStuckMessage = true;
-      }
-    }
-
-    if (hadUnresolvableStuckMessage) {
-      this.refreshRenderedMessages();
-      this.saveConversations();
-    }
-  }
-
-  private resumePendingMessage(conversation: ChatConversation, message: ChatMessage, statusUrl: string): void {
-    conversation.loading = true;
-    this.refreshRenderedMessages();
-
-    const sessionId = conversation.sessionId;
-
-    this.chatService
-      .resumePrompt(statusUrl)
-      .then((response) => {
-        this.onAnswered(sessionId);
-
-        const index = conversation.messages.findIndex((m) => m.id === message.id);
-
-        if (index !== -1) {
-          conversation.messages[index] = parseText({ ...response, id: message.id });
-        }
-      })
-      .catch((error) => {
-        // The job either explicitly failed, the server no longer
-        // recognizes it (most likely it restarted while this message was
-        // pending), or it didn't finish within the polling deadline -- in
-        // every case, stop waiting on it.
-        this.errorService.handleError(error);
-        this.failStuckMessage(conversation, message);
-      })
-      .finally(() => {
-        conversation.loading = false;
-        this.refreshRenderedMessages();
-        this.saveConversations();
-      });
-  }
-
-  private failStuckMessage(conversation: ChatConversation, message: ChatMessage): void {
-    const index = conversation.messages.findIndex((m) => m.id === message.id);
-
-    if (index === -1) {
-      return;
-    }
-
-    conversation.messages[index] = {
-      ...message,
-      text: 'This request was interrupted and could not be completed. Please try again.',
-      loading: false,
-      purpose: 'info',
-      pendingStatusUrl: undefined,
-    };
   }
 
   minimizeChat(): void {
@@ -1339,13 +1179,17 @@ export class AichatComponent {
       conversation.messages = [];
       conversation.sessionId = uuidv4();
       conversation.saved = false;
+      conversation.messagesLoaded = true;
+      // The saved setup went with the conversation; what's shown is now unsaved
+      conversation.savedReport = undefined;
+      conversation.savingReport = false;
       conversation.draft = '';
       conversation.title = this.defaultTitle(conversation);
       conversation.loading = false;
     }
 
     this.refreshRenderedMessages();
-    this.saveConversations();
+    this.rememberActiveConversation();
   }
 
   onMessageKeydown(event: KeyboardEvent): void {
@@ -1507,8 +1351,6 @@ export class AichatComponent {
         Object.entries(proposal.sectionFacts).map(([name, ids]) => [name, [...ids]])
       );
       report.sectionNotes = { ...proposal.sectionNotes };
-
-      this.saveConversations();
     };
 
     const hasWork =
@@ -1529,6 +1371,103 @@ export class AichatComponent {
       rejectButtonStyleClass: 'p-button-secondary p-button-text',
       accept: apply,
     });
+  }
+
+  /** True when the active report's setup has changes that aren't saved. */
+  get reportDirty(): boolean {
+    const conversation = this.activeConversation;
+
+    return conversation != null && this.hasUnsavedReport(conversation);
+  }
+
+  get reportSaving(): boolean {
+    return this.activeConversation?.savingReport === true;
+  }
+
+  private hasUnsavedReport(conversation: ChatConversation): boolean {
+    if (!conversation.report) {
+      return false;
+    }
+
+    // A setup that was never saved counts as unchanged while it is still empty
+    const saved = conversation.savedReport ?? this.normalizeReportSelection(undefined);
+
+    return this.reportSelectionKey(conversation.report) !== this.reportSelectionKey(saved);
+  }
+
+  /** The selection as text that is the same for equal selections, whatever their key order. */
+  private reportSelectionKey(selection: ReportSelection): string {
+    const sorted = <T>(record: Record<string, T>) =>
+      Object.keys(record)
+        .sort()
+        .map((key) => [key, record[key]]);
+
+    return JSON.stringify([
+      selection.templateId,
+      selection.projectId,
+      selection.factIds,
+      sorted(selection.sectionFacts),
+      sorted(selection.sectionNotes),
+    ]);
+  }
+
+  /**
+   * Saves the active report's setup on the server, which creates the
+   * conversation if nothing has been asked in it yet.
+   */
+  saveReportSetup(): void {
+    const conversation = this.activeConversation;
+
+    if (!conversation?.report || conversation.savingReport) {
+      return;
+    }
+
+    const sessionId = conversation.sessionId;
+    // A copy, so changes made while it saves still count as unsaved
+    const selection = this.normalizeReportSelection(this.copyReportSelection(conversation.report));
+
+    conversation.savingReport = true;
+
+    this.chatService
+      .saveReportSelection(sessionId, conversation.title, selection)
+      .then(() => {
+        // Erasing the conversation in the meantime gave it a new session
+        if (conversation.sessionId !== sessionId) {
+          return;
+        }
+
+        conversation.savedReport = selection;
+
+        if (!conversation.saved) {
+          conversation.saved = true;
+          this.rememberActiveConversation();
+        }
+      })
+      .catch((error) => this.errorService.handleError(error))
+      .finally(() => {
+        if (conversation.sessionId === sessionId) {
+          conversation.savingReport = false;
+        }
+      });
+  }
+
+  /** Asks before leaving the page while a report setup has unsaved changes. */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.conversations.some((c) => this.hasUnsavedReport(c))) {
+      event.preventDefault();
+      // Still needed by some browsers to show the prompt
+      event.returnValue = '';
+    }
+  }
+
+  private copyReportSelection(selection: ReportSelection): ReportSelection {
+    return {
+      ...selection,
+      factIds: [...selection.factIds],
+      sectionFacts: Object.fromEntries(Object.entries(selection.sectionFacts).map(([name, ids]) => [name, [...ids]])),
+      sectionNotes: { ...selection.sectionNotes },
+    };
   }
 
   private normalizeReportSelection(selection: Partial<ReportSelection> | undefined): ReportSelection {
@@ -1566,7 +1505,7 @@ export class AichatComponent {
    */
   exploreForFacts(projectId: number | null): void {
     this.factProjectId = projectId;
-    this.newConversation(true, 'exploration');
+    this.newConversation('exploration');
   }
 
   /** Asks the report agent to write the report from the current setup. */
@@ -1659,13 +1598,17 @@ export class AichatComponent {
             this.facts = this.facts.filter((f) => f.id !== id);
             this.factGroups = this.groupFactsByProject(this.facts);
 
+            // From the saved copy too: dropping a fact that no longer exists
+            // isn't a change for the user to save
             for (const conversation of this.conversations) {
               if (conversation.report) {
                 removeFactFromSelection(conversation.report, id);
               }
-            }
 
-            this.saveConversations();
+              if (conversation.savedReport) {
+                removeFactFromSelection(conversation.savedReport, id);
+              }
+            }
           })
           .catch((error) => this.errorService.handleError(error));
       },

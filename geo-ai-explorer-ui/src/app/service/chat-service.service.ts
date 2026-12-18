@@ -42,13 +42,6 @@ export class ChatService {
   constructor(private http: HttpClient) {}
 
   /**
-   * @param onJobStarted Invoked synchronously (before the job completes)
-   * with the job's status URL, as soon as it's known. AichatComponent uses
-   * this to stamp the status URL onto its "AI is thinking" placeholder
-   * message and persist it, so that if the page is closed or reloaded
-   * before the job settles, it can resume polling (or fail the message
-   * cleanly) on the next boot via {@link resumePrompt}.
-   *
    * @param history The conversation's messages before `message`, oldest
    * first. Sent with every turn: AgentCore Memory is disabled, so the chat
    * agent doesn't remember earlier turns on its own (see the server's
@@ -58,8 +51,7 @@ export class ChatService {
   sendMessage(
     sessionId: string,
     message: ChatMessage,
-    history: ChatMessage[],
-    onJobStarted?: (statusUrl: string) => void
+    history: ChatMessage[]
   ): Promise<ChatMessage> {
     if (environment.mockRequests) {
       return new Promise<ChatMessage>((resolve) => {
@@ -74,7 +66,6 @@ export class ChatService {
       return firstValueFrom(this.http.post<JobStartResponse>(apiBase() + 'api/chat/prompt/start', params))
         .then(({ jobId }) => {
           const statusUrl = apiBase() + 'api/chat/prompt/status/' + jobId;
-          onJobStarted?.(statusUrl);
           return pollJob<ServerChatResponse>(this.http, statusUrl);
         })
         .then((response) => this.toChatMessage(response));
@@ -82,13 +73,6 @@ export class ChatService {
   }
 
   /**
-   * @param onJobStarted Invoked synchronously (before the job completes)
-   * with the job's status URL, as soon as it's known. AichatComponent uses
-   * this to stamp the status URL onto its "AI is thinking" placeholder
-   * message and persist it, so that if the page is closed or reloaded
-   * before the job settles, it can resume polling (or fail the message
-   * cleanly) on the next boot via {@link resumePrompt}.
-   *
    * @param history The conversation's messages before `message`, oldest
    * first. Sent with every turn, as for {@link sendMessage}: each turn runs
    * in a fresh harness session.
@@ -99,8 +83,7 @@ export class ChatService {
     sessionId: string,
     message: ChatMessage,
     history: ChatMessage[],
-    selection?: Pick<ReportSelection, 'templateId' | 'projectId'>,
-    onJobStarted?: (statusUrl: string) => void
+    selection?: Pick<ReportSelection, 'templateId' | 'projectId'>
   ): Promise<ChatMessage> {
     if (environment.mockRequests) {
       return new Promise<ChatMessage>((resolve) => {
@@ -121,24 +104,10 @@ export class ChatService {
       return firstValueFrom(this.http.post<JobStartResponse>(apiBase() + 'api/chat/assistant/start', params))
         .then(({ jobId }) => {
           const statusUrl = apiBase() + 'api/chat/assistant/status/' + jobId;
-          onJobStarted?.(statusUrl);
           return pollJob<ServerChatResponse>(this.http, statusUrl);
         })
         .then((response) => this.toChatMessage(response));
     }
-  }
-
-  /**
-   * Resumes polling a chat/prompt job from a status URL that was previously
-   * handed to `onJobStarted` in {@link sendMessage}. Used on app boot to
-   * recover a message that was left mid-flight because the page was closed
-   * or reloaded before the original request settled -- see
-   * AichatComponent.reconcilePendingJobs. Resolves/rejects exactly like
-   * sendMessage's returned Promise (including a fast rejection if the
-   * server no longer recognizes the job).
-   */
-  resumePrompt(statusUrl: string): Promise<ChatMessage> {
-    return pollJob<ServerChatResponse>(this.http, statusUrl).then((response) => this.toChatMessage(response));
   }
 
   /** The logged-in user's saved conversations, newest first, without their messages. */
@@ -170,6 +139,26 @@ export class ChatService {
 
   renameConversation(sessionId: string, title: string): Promise<SavedConversation> {
     return firstValueFrom(this.http.put<SavedConversation>(this.conversationUrl(sessionId), { title }));
+  }
+
+  /**
+   * Saves a report conversation's setup. The server creates the conversation,
+   * under `title`, if nothing has been asked in it yet.
+   */
+  saveReportSelection(sessionId: string, title: string, reportSelection: ReportSelection): Promise<SavedConversation> {
+    if (environment.mockRequests) {
+      return Promise.resolve({
+        sessionId,
+        title,
+        type: 'REPORT',
+        createdDate: new Date().toISOString(),
+        reportSelection,
+      });
+    }
+
+    return firstValueFrom(
+      this.http.put<SavedConversation>(this.conversationUrl(sessionId) + '/report-selection', { title, reportSelection })
+    );
   }
 
   /** Deletes a saved conversation. One the server doesn't have counts as deleted. */

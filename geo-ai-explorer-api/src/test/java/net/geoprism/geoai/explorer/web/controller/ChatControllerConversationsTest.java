@@ -1,5 +1,6 @@
 package net.geoprism.geoai.explorer.web.controller;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import net.geoprism.geoai.explorer.core.entity.ConversationMessage;
 import net.geoprism.geoai.explorer.core.model.ConversationType;
 import net.geoprism.geoai.explorer.core.model.GenericRestException;
 import net.geoprism.geoai.explorer.core.model.HistoryMessageType;
+import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.service.AsyncJobService;
 import net.geoprism.geoai.explorer.core.service.ChatService;
 import net.geoprism.geoai.explorer.core.service.ConversationService;
@@ -93,7 +96,54 @@ public class ChatControllerConversationsTest
         .andExpect(jsonPath("$[0].sessionId").value("s1")) //
         .andExpect(jsonPath("$[0].title").value("Levees")) //
         .andExpect(jsonPath("$[0].type").value("REPORT")) //
-        .andExpect(jsonPath("$[0].createdDate").value("2026-01-02T03:04:05Z"));
+        .andExpect(jsonPath("$[0].createdDate").value("2026-01-02T03:04:05Z")) //
+        .andExpect(jsonPath("$[0].reportSelection").isEmpty());
+  }
+
+  @Test
+  public void testList_IncludesSavedReportSelection() throws Exception
+  {
+    conversation.setReportSelection("{\"templateId\":\"flood\",\"projectId\":7,\"factIds\":[1],\"sectionFacts\":{\"Summary\":[1]},\"sectionNotes\":{\"Summary\":\"Short\"}}");
+    when(conversations.list("alice")).thenReturn(List.of(conversation));
+
+    mockMvc.perform(get(BASE_URL).principal(ALICE)) //
+        .andExpect(status().isOk()) //
+        .andExpect(jsonPath("$[0].reportSelection.templateId").value("flood")) //
+        .andExpect(jsonPath("$[0].reportSelection.projectId").value(7)) //
+        .andExpect(jsonPath("$[0].reportSelection.sectionFacts.Summary[0]").value(1)) //
+        .andExpect(jsonPath("$[0].reportSelection.sectionNotes.Summary").value("Short"));
+  }
+
+  @Test
+  public void testSaveReportSelection() throws Exception
+  {
+    ReportSelection expected = ReportSelection.builder() //
+        .projectId(7L) //
+        .factIds(List.of(1L)) //
+        .sectionFacts(Map.of()) //
+        .sectionNotes(Map.of()) //
+        .build();
+
+    when(conversations.saveReportSelection(eq("alice"), eq("s1"), eq("New report"), eq(expected))).thenReturn(conversation);
+
+    // Saved without a template: an unfinished setup can be saved
+    String body = "{\"title\":\"New report\",\"reportSelection\":{\"templateId\":null,\"projectId\":7,\"factIds\":[1],\"sectionFacts\":{},\"sectionNotes\":{}}}";
+
+    mockMvc.perform(put(BASE_URL + "/s1/report-selection").principal(ALICE).contentType(MediaType.APPLICATION_JSON).content(body)) //
+        .andExpect(status().isOk()) //
+        .andExpect(jsonPath("$.sessionId").value("s1"));
+  }
+
+  @Test
+  public void testSaveReportSelection_RejectsMissingSelectionOrTitle() throws Exception
+  {
+    for (String body : List.of("{\"title\":\"New report\"}", "{\"title\":\" \",\"reportSelection\":{}}"))
+    {
+      mockMvc.perform(put(BASE_URL + "/s1/report-selection").principal(ALICE).contentType(MediaType.APPLICATION_JSON).content(body)) //
+          .andExpect(status().isBadRequest());
+    }
+
+    verifyNoInteractions(conversations);
   }
 
   @Test
