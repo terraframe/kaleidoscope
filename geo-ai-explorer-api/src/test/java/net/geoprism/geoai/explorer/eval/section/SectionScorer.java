@@ -24,6 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import net.geoprism.geoai.explorer.core.service.SectionNumbers;
 import net.geoprism.geoai.explorer.core.service.UngroundedNumbers;
 import net.geoprism.geoai.explorer.eval.EvalSettings;
 import net.geoprism.geoai.explorer.eval.check.Judge;
@@ -58,31 +59,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class SectionScorer
 {
   /**
-   * Numbering that is not data: "Table 21", "Figure 3.2", "Appendix B-4",
-   * "Section 7.1", and the numbering of a heading ("## 2.3 Results").
-   * Writers copy the template example's table numbers, which is harmless.
-   */
-  private static final Pattern NUMBERING      = Pattern.compile("(?i)\\b(?:table|figure|fig\\.|appendix|section|exhibit|chapter|paragraph|para\\.)\\s+[A-Z]?-?\\d+(?:[.-]\\d+)*|(?m)^(#{1,6}[ \\t]*\\**[ \\t]*)[\\d.]+[ \\t]+");
-
-  /**
-   * Flood risk terms that hold numbers no fact states: the 1% and 0.2% annual
-   * exceedance events are also the 100-year and 500-year floods, and a
-   * benefit-cost ratio of 1.0 is where benefits just cover costs.
-   */
-  private static final String  DOMAIN_TERMS   = "100-year 500-year 1.0";
-
-  /**
-   * A round threshold in a comparison: "BCRs above 3.0", "below 1.0", "more
-   * than 90%". It bounds the figures rather than states one, so it isn't
-   * checked against the facts. Only numbers with one significant digit count:
-   * "more than 2,563" is still a figure.
-   */
-  private static final Pattern THRESHOLD      = Pattern.compile("(?i)\\b(above|over|exceed(?:s|ed|ing)?|more than|greater than|at least|below|under|less than|fewer than)(\\s+\\$?)(?:[1-9]0*(?:,000)*(?:\\.0+)?|0\\.[1-9])(?![\\d.,]*\\d)");
-
-  /** A figure in a markdown table cell: "$1,234.56", "-2.0", "57". */
-  private static final Pattern CELL_NUMBER    = Pattern.compile("^-?\\$?-?(\\d[\\d,]*(?:\\.\\d+)?)$");
-
-  /**
    * A markdown heading's marks before its name: bold and numbering, in either
    * order ("## **2.3 Name**", "### 2.3 **Name").
    */
@@ -90,12 +66,6 @@ public class SectionScorer
 
   private static final Pattern CODE_FENCE     = Pattern.compile("^```[a-zA-Z]*\\s*|\\s*```$");
 
-  /**
-   * A scale written against its number ("$15.3M", "$2bn"). UngroundedNumbers
-   * only sees a number with no letter after it, so these are split ("15.3 M")
-   * on every side before checking: reports write money this way.
-   */
-  private static final Pattern SCALE_SUFFIX   = Pattern.compile("(\\d)(?=(?:[KkMmBb]|bn|BN)\\b)");
 
   /**
    * What a section that asks the reader something looks like. Sections go
@@ -273,24 +243,19 @@ public class SectionScorer
     String content = turn.getContent();
     String prose = prose(content);
 
-    // Grounding: every figure from the facts, the notes or the template
+    // Grounding, as production checks it: every figure from the facts, the
+    // notes or the template
     List<String> sources = new ArrayList<>(context.factText());
     sources.add(scenario.notes());
     sources = sources.stream().map(SectionScorer::splitScale).toList();
 
-    List<String> reference = new ArrayList<>(context.templateText());
-    reference.add(DOMAIN_TERMS);
-    for (String text : context.factText())
-    {
-      reference.add(columnTotals(text));
-    }
-    reference = reference.stream().map(SectionScorer::splitScale).toList();
+    List<String> reference = SectionNumbers.reference(context.factText(), context.templateText());
 
     List<String> asIs = new ArrayList<>(sources);
     asIs.addAll(reference);
 
     // Neither stated nor worked out from two stated figures
-    List<String> ungrounded = UngroundedNumbers.find(prose, sources, reference);
+    List<String> ungrounded = SectionNumbers.ungrounded(content, context.factText(), scenario.notes(), context.templateText());
     // Not stated as it is: worked out, or ungrounded
     List<String> notStated = UngroundedNumbers.find(prose, List.of(), asIs);
 
@@ -436,84 +401,15 @@ public class SectionScorer
   // Helpers
   // ---------------------------------------------------------------------------
 
-  /**
-   * The section with numbering that isn't data, and code, removed.
-   */
+  /** See {@link SectionNumbers#prose}. */
   static String prose(String content)
   {
-    if (content == null)
-    {
-      return "";
-    }
-
-    String text = NUMBERING.matcher(content.replaceAll("(?s)```.*?```", " ")).replaceAll("$1");
-
-    return splitScale(THRESHOLD.matcher(text).replaceAll("$1$2"));
-  }
-
-  /**
-   * The total of each column of figures in the markdown tables of a fact
-   * ("Residential | $213,929,873.63", "Commercial | $48,228,938.15", ...), as
-   * one line of figures. A section that totals a fact's table states a figure
-   * no fact does, and that more than two of the fact's figures explain.
-   */
-  static String columnTotals(String text)
-  {
-    List<String> totals = new ArrayList<>();
-    List<List<String>> rows = new ArrayList<>();
-
-    for (String line : ( text + "\n" ).split("\\R", -1))
-    {
-      String trimmed = line.trim();
-
-      if (trimmed.startsWith("|"))
-      {
-        List<String> cells = new ArrayList<>();
-
-        for (String cell : trimmed.replaceAll("^\\||\\|$", "").split("\\|", -1))
-        {
-          cells.add(cell.trim().replace("*", ""));
-        }
-
-        rows.add(cells);
-      }
-      else if (!rows.isEmpty())
-      {
-        int columns = rows.stream().mapToInt(List::size).max().orElse(0);
-
-        for (int column = 0; column < columns; column++)
-        {
-          BigDecimal total = BigDecimal.ZERO;
-          int figures = 0;
-
-          for (List<String> row : rows)
-          {
-            Matcher matcher = column < row.size() ? CELL_NUMBER.matcher(row.get(column)) : null;
-
-            if (matcher != null && matcher.matches())
-            {
-              BigDecimal figure = new BigDecimal(matcher.group(1).replace(",", ""));
-              total = total.add(row.get(column).contains("-") ? figure.negate() : figure);
-              figures++;
-            }
-          }
-
-          if (figures > 2)
-          {
-            totals.add(total.toPlainString());
-          }
-        }
-
-        rows.clear();
-      }
-    }
-
-    return String.join(" ", totals);
+    return SectionNumbers.prose(content);
   }
 
   static String splitScale(String text)
   {
-    return text == null ? null : SCALE_SUFFIX.matcher(text).replaceAll("$1 ");
+    return SectionNumbers.splitScale(text);
   }
 
   static Pattern headingPattern(String name)

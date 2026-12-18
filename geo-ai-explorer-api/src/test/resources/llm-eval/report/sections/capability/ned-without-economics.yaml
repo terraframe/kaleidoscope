@@ -35,6 +35,11 @@ expect:
     - cannot be quantified
     - absence of
     - lack of
+    - not contain
+    - cannot be
+    - is needed
+    - are needed
+    - missing
   # HEC-FDA may be recommended for the missing analysis, so whether the
   # section claims it was used is left to the judge.
   judge: >

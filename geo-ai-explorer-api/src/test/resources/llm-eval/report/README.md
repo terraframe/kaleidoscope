@@ -67,7 +67,7 @@ expect:                                        # all optional
   mentions: [Valley Water]            # all must appear (case and spacing ignored)
   mentionsAny: [Combination Plan, 8b] # at least one must appear
   notMentions: [HEC-FDA]              # none may appear
-  toolCalled: [get_template]
+  toolCalled: [get_fact]
   toolNotCalled: [list_projects]
   judge: A rubric for the judge model.
   maxSeconds: 180
@@ -88,9 +88,10 @@ example (below) all fail the build.
 use. Each fact has a `name`, `description` and `text`, as a user would save
 them from a chat answer, and optionally `statements` (SPARQL). Before the
 first run, every fixture is saved to the in-memory database, which is where
-the section request's facts come from (BedrockService puts the assigned facts'
-text in the request), and what the writer's `get_fact` and `list_facts` tools
-read.
+the section request's facts come from. BedrockService puts the project, the
+template's context, the section and the assigned facts' text in the request;
+the writer's tools (`get_fact`, `list_facts`...) read the same database, but
+it needs none of them.
 
 **Keep the facts' figures out of the template's example.** The examples
 describe the same river as the fixtures. A section that copies the example is
@@ -132,6 +133,18 @@ must use only what it was given.
 
 Judge checks are off, as in the chat evaluation (`EvalSettings.JUDGE_MODEL_ID`
 is blank); rubrics are reported as skipped.
+
+### The production guard
+
+`BedrockService.report` rejects a section with a figure no fact explains, by
+the same rules as `numbers-grounded` (`SectionNumbers`, in main code), and
+ReportService retries it with a note naming the figures. So a
+`numbers-grounded` failure here is rare: the guard catches it first, and it
+shows as a `first-attempt` warning, with the rejected figures as attempt 1's
+error in the transcript. A section rejected on every attempt fails
+`final-message`. `no-example-numbers` is stricter than the guard (a copied
+example figure fails even when two fact figures explain it), so it can still
+fail.
 
 ## Known limits
 

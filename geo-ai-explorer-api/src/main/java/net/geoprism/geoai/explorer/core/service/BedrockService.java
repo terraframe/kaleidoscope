@@ -26,6 +26,8 @@ import net.geoprism.geoai.explorer.core.model.GenericRestException;
 import net.geoprism.geoai.explorer.core.model.HistoryMessage;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.PromptResponse;
+import net.geoprism.geoai.explorer.core.model.ReportTemplate;
+import net.geoprism.geoai.explorer.core.model.Section;
 import net.geoprism.geoai.explorer.core.model.SectionData;
 import net.geoprism.geoai.explorer.core.model.ToolResponse;
 import net.geoprism.geoai.explorer.core.service.format.LocationHandles;
@@ -160,6 +162,12 @@ public class BedrockService
 
   @Autowired
   private ReportPromptService reportPromptService;
+
+  @Autowired
+  private ReportTemplateService reportTemplateService;
+
+  @Autowired
+  private ProjectService        projectService;
 
   @Autowired
   private ToolService         toolService;
@@ -308,12 +316,57 @@ public class BedrockService
 
   public String report(String sessionId, SectionData selection) throws InterruptedException, ExecutionException, TimeoutException
   {
-    // The facts go in the request: a writer left to fetch them with get_fact
-    // sometimes doesn't, and writes the section as if they had no figures
+    return report(sessionId, selection, null);
+  }
+
+  /**
+   * Writes one section of a report. Throws {@link UngroundedNumbersException}
+   * when the section holds a figure that none of its facts explain, so that
+   * ReportService retries it instead of putting invented figures in a report.
+   *
+   * @param retryNote
+   *          told to the writer after the request on a retry, saying why the
+   *          last attempt was rejected; or null
+   */
+  public String report(String sessionId, SectionData selection, String retryNote) throws InterruptedException, ExecutionException, TimeoutException
+  {
+    /*
+     * Everything the writer needs goes in the request: the project, the
+     * template's context, the one section to write, and its facts. A writer
+     * left to fetch them with tools sometimes doesn't (and writes the section
+     * as if the facts had no figures), and a whole template is big enough
+     * that the harness offloads it, so the writer can't find its section.
+     */
+    List<Map<String, Object>> facts = toolService.getSectionFacts(selection.getFactIds());
+    ReportTemplate template = selection.getTemplateId() == null ? null : reportTemplateService.get(selection.getTemplateId());
+    Section templateSection = template == null ? null : template.getSections().stream().filter(s -> s.getName() != null && s.getName().equals(selection.getName())).findFirst().orElse(null);
+    String project = selection.getProjectId() == null ? null : projectService.findById(selection.getProjectId()).map(p -> p.getName()).orElse(null);
+
     ObjectNode request = JsonMapper.shared().valueToTree(selection);
-    request.set("facts", JsonMapper.shared().valueToTree(toolService.getSectionFacts(selection.getFactIds())));
+    request.put("project", project);
+
+    if (template != null)
+    {
+      ObjectNode templateNode = request.putObject("template");
+      templateNode.put("name", template.getName());
+      templateNode.put("description", template.getDescription());
+      templateNode.set("notes", JsonMapper.shared().valueToTree(template.getNotes()));
+      templateNode.set("references", JsonMapper.shared().valueToTree(template.getReferences()));
+    }
+
+    if (templateSection != null)
+    {
+      request.set("section", JsonMapper.shared().valueToTree(templateSection));
+    }
+
+    request.set("facts", JsonMapper.shared().valueToTree(facts));
 
     String inputText = JsonMapper.shared().writeValueAsString(request);
+
+    if (StringUtils.isNotBlank(retryNote))
+    {
+      inputText = inputText + "\n\n" + retryNote;
+    }
 
     String response = invokeHarness( //
         properties.getChatAgentHarnessArn(), //
@@ -325,7 +378,50 @@ public class BedrockService
         toolService.getReportTools(), //
         LocationHandles.NONE).text();
 
-    return stripBeforeHeading(stripCodeFence(response), selection.getName());
+    String section = SectionNumbers.stripIllustrations(stripBeforeHeading(stripCodeFence(response), selection.getName()));
+
+    try
+    {
+      checkSectionNumbersAreGrounded(section, selection, facts, template, templateSection, project);
+    }
+    catch (UngroundedNumbersException e)
+    {
+      trace(listener -> listener.onPromptFailure(e));
+
+      throw e;
+    }
+
+    return section;
+  }
+
+  /**
+   * Every figure of a section must come from its facts or the user's notes, as
+   * they state it or worked out from their figures; or be stated by the
+   * template's text other than the example, which describes another project.
+   * See {@link SectionNumbers}. The retry note is not a source: it names the
+   * rejected figures.
+   */
+  private void checkSectionNumbersAreGrounded(String section, SectionData selection, List<Map<String, Object>> facts, ReportTemplate template, Section templateSection, String project)
+  {
+    List<String> factText = new ArrayList<>();
+
+    facts.forEach(fact -> {
+      factText.add(String.valueOf(fact.get("name")));
+      factText.add(String.valueOf(fact.get("description")));
+      factText.add(String.valueOf(fact.get("text")));
+    });
+
+    List<String> reference = new ArrayList<>(SectionNumbers.templateText(template, templateSection));
+    reference.add(project);
+    reference.add(String.valueOf(selection.getProjectId()));
+    reference.add(String.valueOf(selection.getFactIds()));
+
+    List<String> ungrounded = SectionNumbers.ungrounded(section, factText, selection.getNotes(), reference);
+
+    if (!ungrounded.isEmpty())
+    {
+      throw new UngroundedNumbersException("Report section '" + selection.getName() + "' has figures that come from none of its facts: " + ungrounded, section, ungrounded);
+    }
   }
 
   /**

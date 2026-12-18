@@ -93,7 +93,7 @@ public class ReportService
   {
     try
     {
-      return Failsafe.with(sectionRetryPolicy(data)).get(() -> this.bedrock.report(sessionId, data));
+      return Failsafe.with(sectionRetryPolicy(data)).get(context -> this.bedrock.report(sessionId, data, retryNote(context.getLastException())));
     }
     catch (FailsafeException e)
     {
@@ -106,13 +106,37 @@ public class ReportService
     }
   }
 
+  /**
+   * What the writer is told on a retry. A section with invented figures tends
+   * to come back the same when simply asked again, so the retry says which
+   * figures were rejected and why.
+   */
+  static String retryNote(Throwable lastFailure)
+  {
+    if (lastFailure instanceof UngroundedNumbersException ungrounded)
+    {
+      return "(Note from the system: your previous section was rejected because these figures come from none of the facts provided: " + String.join(", ", ungrounded.getNumbers()) + ". Every figure in the section must come from the facts in the request, as a fact states it or worked out from the facts' figures. Use a fact's own totals rather than adding up its figures again, and never take a figure from the template's example. Where the facts don't give a figure, say it is missing without giving any value for it, not even as an example (\"e.g.\").)";
+    }
+
+    return null;
+  }
+
   private RetryPolicy<String> sectionRetryPolicy(SectionData data)
   {
     return RetryPolicy.<String> builder() //
         .handle(Exception.class) //
         .withMaxAttempts(MAX_SECTION_ATTEMPTS) //
         .withDelay(Duration.ofMillis(250)) //
-        .onFailedAttempt(event -> log.warn("Report section '{}' attempt {} failed.", data.getName(), event.getAttemptCount(), event.getLastException())) //
+        .onFailedAttempt(event -> {
+          if (event.getLastException() instanceof UngroundedNumbersException ungrounded)
+          {
+            log.warn("Report section '{}' attempt {} has figures that come from none of its facts {}. Retrying.", data.getName(), event.getAttemptCount(), ungrounded.getNumbers());
+          }
+          else
+          {
+            log.warn("Report section '{}' attempt {} failed.", data.getName(), event.getAttemptCount(), event.getLastException());
+          }
+        }) //
         .build();
   }
 }

@@ -75,7 +75,7 @@ public class ReportServiceTest extends MockDataTest
 
     when(templateService.get(template.getId())).thenReturn(template);
     when(pdfService.fromMarkdown(anyString(), anyString())).thenReturn(PDF);
-    when(bedrock.report(anyString(), any(SectionData.class))).thenAnswer(invocation -> {
+    when(bedrock.report(anyString(), any(SectionData.class), any())).thenAnswer(invocation -> {
       SectionData data = invocation.getArgument(1);
       return "## " + data.getName();
     });
@@ -95,7 +95,7 @@ public class ReportServiceTest extends MockDataTest
   private List<SectionData> captureSections(int count) throws Exception
   {
     ArgumentCaptor<SectionData> captor = ArgumentCaptor.forClass(SectionData.class);
-    verify(bedrock, times(count)).report(anyString(), captor.capture());
+    verify(bedrock, times(count)).report(anyString(), captor.capture(), any());
 
     // Sections are generated in parallel, so sort the captured values by name
     return captor.getAllValues().stream().sorted(Comparator.comparing(SectionData::getName)).toList();
@@ -184,7 +184,7 @@ public class ReportServiceTest extends MockDataTest
 
     assertEquals(ReportFormat.PDF, result.format());
     assertArrayEquals(PDF, result.content());
-    verify(bedrock, never()).report(anyString(), any(SectionData.class));
+    verify(bedrock, never()).report(anyString(), any(SectionData.class), any());
     verify(pdfService).fromMarkdown(template.getName(), "");
   }
 
@@ -194,7 +194,7 @@ public class ReportServiceTest extends MockDataTest
     service.generate(selection(Map.of(NED, List.of(1L), RED, List.of(2L)), Map.of()), ReportFormat.PDF);
 
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-    verify(bedrock, times(2)).report(captor.capture(), any(SectionData.class));
+    verify(bedrock, times(2)).report(captor.capture(), any(SectionData.class), any());
 
     List<String> sessionIds = captor.getAllValues();
     assertFalse(sessionIds.get(0).isBlank());
@@ -210,7 +210,7 @@ public class ReportServiceTest extends MockDataTest
     service.generate(selection, ReportFormat.PDF);
 
     ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-    verify(bedrock, times(2)).report(captor.capture(), any(SectionData.class));
+    verify(bedrock, times(2)).report(captor.capture(), any(SectionData.class), any());
 
     List<String> sessionIds = captor.getAllValues();
     assertNotEquals(sessionIds.get(0), sessionIds.get(1));
@@ -219,15 +219,38 @@ public class ReportServiceTest extends MockDataTest
   @Test
   public void testGenerate_RetriesFailedSection() throws Exception
   {
-    when(bedrock.report(anyString(), any(SectionData.class))) //
+    when(bedrock.report(anyString(), any(SectionData.class), any())) //
         .thenThrow(new TimeoutException("Bedrock timed out")) //
         .thenReturn("## " + NED);
 
     ReportFile result = service.generate(selection(Map.of(NED, List.of(1L)), Map.of()), ReportFormat.PDF);
 
     assertArrayEquals(PDF, result.content());
-    verify(bedrock, times(2)).report(anyString(), any(SectionData.class));
+    verify(bedrock, times(2)).report(anyString(), any(SectionData.class), any());
     verify(pdfService).fromMarkdown(template.getName(), "## " + NED);
+  }
+
+  @Test
+  public void testGenerate_RetriesUngroundedSectionNamingTheFigures() throws Exception
+  {
+    when(bedrock.report(anyString(), any(SectionData.class), any())) //
+        .thenThrow(new UngroundedNumbersException("ungrounded", "## " + NED + "\n$14.0M", List.of("14.0"))) //
+        .thenReturn("## " + NED);
+
+    service.generate(selection(Map.of(NED, List.of(1L)), Map.of()), ReportFormat.PDF);
+
+    ArgumentCaptor<String> notes = ArgumentCaptor.forClass(String.class);
+    verify(bedrock, times(2)).report(anyString(), any(SectionData.class), notes.capture());
+
+    assertEquals(null, notes.getAllValues().get(0));
+    assertTrue(notes.getAllValues().get(1).contains("come from none of the facts provided: 14.0"), notes.getAllValues().get(1));
+  }
+
+  @Test
+  public void testRetryNote_OnlyForUngroundedNumbers()
+  {
+    assertEquals(null, ReportService.retryNote(null));
+    assertEquals(null, ReportService.retryNote(new TimeoutException("timed out")));
   }
 
   @Test
@@ -235,7 +258,7 @@ public class ReportServiceTest extends MockDataTest
   {
     TimeoutException cause = new TimeoutException("Bedrock timed out");
 
-    when(bedrock.report(anyString(), any(SectionData.class))).thenThrow(cause);
+    when(bedrock.report(anyString(), any(SectionData.class), any())).thenThrow(cause);
 
     GenericRestException ex = assertThrows(GenericRestException.class, () -> service.generate(selection(Map.of(NED, List.of(1L)), Map.of()), ReportFormat.PDF));
 

@@ -11,6 +11,7 @@ import java.util.List;
 
 import net.geoprism.geoai.explorer.core.model.ReportTemplate;
 import net.geoprism.geoai.explorer.core.model.Section;
+import net.geoprism.geoai.explorer.core.service.SectionNumbers;
 import net.geoprism.geoai.explorer.core.service.ReportTemplateService;
 import net.geoprism.geoai.explorer.eval.section.FactFixtures.Fixture;
 import net.geoprism.geoai.explorer.eval.section.FactFixtures.FixtureFact;
@@ -52,19 +53,8 @@ public record SectionContext(ReportTemplate template, Section section, Fixture f
    */
   public List<String> templateText()
   {
-    List<String> text = new ArrayList<>();
-    text.add(template.getName());
-    text.add(template.getDescription());
-    text.add(section.getName());
-    text.add(section.getSummary());
+    List<String> text = new ArrayList<>(SectionNumbers.templateText(template, section));
     text.add(fixture.project());
-
-    template.getReferences().forEach(reference -> {
-      text.add(reference.getCitation());
-      text.add(reference.getTitle());
-      text.add(reference.getSummary());
-      text.addAll(reference.getProvisions());
-    });
 
     return text;
   }

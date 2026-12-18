@@ -381,38 +381,4 @@ public class SectionScorerTest
   {
     return FactFixtures.loadAll();
   }
-
-  @Test
-  public void columnTotalsAddUpEachTableColumn()
-  {
-    String fact = """
-        Value at risk by occupancy:
-
-        | Occupancy | Total |
-        | --- | --- |
-        | Residential | $320,894,810.38 |
-        | Commercial | $88,708,819.61 |
-        | Public | **$31,635,334.60** |
-        | Industrial | $26,324,696.58 |
-
-        | Plan | Net |
-        | --- | --- |
-        | 4 | -$2.0M |
-        | 7 | $13.3M |
-        """;
-
-    // Two figures are a pairwise sum already; only longer columns get a total
-    assertEquals("467563661.17", SectionScorer.columnTotals(fact));
-  }
-
-  @Test
-  public void roundThresholdsAreNotFigures()
-  {
-    String prose = SectionScorer.prose("Both have BCRs above 3.0, the other below 1.0; more than 90% fewer people, over 2,563 people.");
-
-    assertFalse(prose.contains("3.0"), prose);
-    assertFalse(prose.contains("1.0"), prose);
-    assertFalse(prose.contains("90"), prose);
-    assertTrue(prose.contains("2,563"), "a precise bound is still a figure: " + prose);
-  }
 }

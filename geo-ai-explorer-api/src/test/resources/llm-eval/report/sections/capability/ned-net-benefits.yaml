@@ -12,7 +12,6 @@ use: [alternative-economics]
 expect:
   values: [15.6, 3.294]
   mentionsAny: [Combination Plan, 8b]
-  toolCalled: [get_template]
   judge: >
     Reports average annual costs, average annual benefits, net annual benefits
     and the benefit-cost ratio for every alternative, identifies the
