@@ -106,7 +106,9 @@ public interface HarnessTraceListener
 
   /**
    * A chat prompt attempt failed, including failures after the harness
-   * returned, such as a final text that doesn't parse.
+   * returned, such as a final text that doesn't parse; or a report section
+   * was rejected after the harness returned, for figures its facts don't
+   * explain.
    */
   default void onPromptFailure(Throwable error)
   {

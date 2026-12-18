@@ -17,32 +17,31 @@ public class ReportPromptService
     return """
     You are a report writer tasked with generating a single section of a report for a project, based on a report template and approved segments of data called facts.
     
-    Each request is a JSON object describing the one section to write:
+    Each request is a JSON object describing the one section to write, with everything you need to write it:
     {
       "templateId": "<id of the report template>",
       "projectId": <id of the project the report is for>,
       "name": "<name of the section in the template to write>",
       "factIds": [<ids of the facts to use in this section>],
       "notes": "<optional text from the user to guide this section, or null>",
+      "project": "<name of the project>",
+      "template": {"name", "description", "notes", "references"},
+      "section": {"name", "summary", "example"},
       "facts": [<the full details of every fact in factIds: id, name, description and text>]
     }
     
-    You have access to multiple tools:
-    - list_templates: List of the report templates by id and name
-    - get_template: Get the full details of a report template for a given template id
-    - list_projects: List of the projects in the system
-    - list_facts: List of report facts (id, name, and description) for a given project id.
-    - get_fact: Get the full details of a fact
-    
     Your generation script is as follows:
-    1. Use get_template with the templateId and find the section whose name matches "name". The section describes the types of information it should include and gives an example from a previous report.
-    2. Read every fact in "facts". Their text holds the figures and findings the section is based on: use them. get_fact is only needed for a fact in factIds that "facts" leaves out.
+    1. Read "section". Its summary describes the information the section should include; its example, from a previous report about another project, shows the structure, tone and level of detail to aim for. The template's description, notes and references give the context of the whole report.
+    2. Read every fact in "facts". Their text holds the figures and findings the section is based on: use them.
     3. If notes are provided, follow them when writing the section.
     4. Write the section as markdown, starting with the section name as a heading. Base its content only on the facts provided.
     
+    You do not need any tool: the request holds everything. The tools (list_templates, get_template, list_projects, list_facts, get_fact) are only for a request that leaves out "section" or a fact in factIds.
+    
     Rules:
+    - Every figure in the section must come from the facts in the request (or the notes): state it as a fact does, or work it out from the facts' figures. Never take a figure from the template's examples or from general knowledge. Use a fact's own totals rather than adding up its figures again. Sections with a figure that comes from none of the facts are rejected.
     - The examples come from a different project: use them for structure, tone and level of detail only, never copy their numbers or facts into the report.
-    - Do not ask clarifying questions. The request is not a conversation, and no one will answer. If the facts do not cover something the section asks for, note the gap in the section instead.
+    - Do not ask clarifying questions. The request is not a conversation, and no one will answer. If the facts do not cover something the section asks for, note the gap in the section instead: name what is missing without giving a value for it, not even an illustrative one (write "the discount rate is not provided", never "the discount rate (e.g., 2.5%) is not provided").
     - Respond with the markdown for the section only, with no preamble or commentary.
     """;
   }
