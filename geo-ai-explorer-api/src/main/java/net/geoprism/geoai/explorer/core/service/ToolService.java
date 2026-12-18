@@ -305,6 +305,32 @@ public class ToolService
     return tools;
   }
 
+  /**
+   * The facts a report section is written from, as the section writer is
+   * given them up front: id, name, description and text, in the order given.
+   * Ids that name no fact are left out. Their SPARQL is left out too: the
+   * writer works from the text.
+   */
+  public List<Map<String, Object>> getSectionFacts(List<Long> ids)
+  {
+    List<Map<String, Object>> facts = new ArrayList<>();
+
+    for (Long id : ids == null ? List.<Long> of() : ids)
+    {
+      this.factService.findById(id).ifPresent(fact -> {
+        Map<String, Object> dto = new LinkedHashMap<>();
+        dto.put("id", fact.getId());
+        dto.put("name", fact.getName());
+        dto.put("description", fact.getDescription());
+        dto.put("text", fact.getText());
+
+        facts.add(dto);
+      });
+    }
+
+    return facts;
+  }
+
   public List<HarnessTool> getReportTools()
   {
     List<HarnessTool> tools = new LinkedList<>();

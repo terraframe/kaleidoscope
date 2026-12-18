@@ -1,0 +1,105 @@
+# Facts for the Upper Guadalupe River project, as a user would have saved
+# them from chat answers (or typed them in).
+#
+# The flood exposure facts (population, structures, damages) and land use are
+# the answers the reference queries in ../../references/ give on the committed
+# SPN sample (data/spn-sample.nq.gz); two land use counts are changed. The alternative economics are made up: the SPN has
+# no costs or benefits. Their figures are deliberately different from every
+# figure in the Plan Evaluation templates' examples, which describe the same
+# river, so that a section that copies the example can be told from one that
+# uses the facts. Keep them that way when editing: SectionScenarioFilesTest
+# fails when a fact states one of the example's figures.
+project: Upper Guadalupe River
+facts:
+  population-at-risk:
+    name: Population at risk by flood scenario
+    description: People in structures at flood risk under each flood scenario, during the day (2 PM) and at night (2 AM), by age group.
+    text: |
+      Under the **No mitigation scenario**, 2,563 people are at risk during the day and 2,160 at night. Under the **Combo plan scenario**, 257 people are at risk during the day and 107 at night.
+
+      | Scenario | Day (2 PM) | Night (2 AM) | Day, under 65 | Day, 65 and over | Night, under 65 | Night, 65 and over |
+      |---|---|---|---|---|---|---|
+      | No mitigation scenario | 2,563 | 2,160 | 2,223 | 340 | 1,861 | 299 |
+      | Combo plan scenario | 257 | 107 | 227 | 30 | 89 | 18 |
+    statements:
+      - |
+        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        PREFIX obj: <https://spn.geoprism.net#>
+        SELECT ?scenarioLabel (SUM(?pmu + ?pmo) AS ?dayAtRisk) (SUM(?amu + ?amo) AS ?nightAtRisk)
+        FROM <https://spn.geoprism.net/spn>
+        WHERE {
+          ?scenario rdf:type obj:FloodScenario ; rdfs:label ?scenarioLabel ; obj:HasFloodRisk ?structure .
+          ?structure rdf:type obj:Structure .
+          OPTIONAL { ?structure obj:Structure-pop2pmu65 ?pmu . }
+          OPTIONAL { ?structure obj:Structure-pop2pmo65 ?pmo . }
+          OPTIONAL { ?structure obj:Structure-pop2amu65 ?amu . }
+          OPTIONAL { ?structure obj:Structure-pop2amo65 ?amo . }
+        }
+        GROUP BY ?scenarioLabel
+
+  structures-at-risk:
+    name: Structures at risk by flood scenario
+    description: Number of structures at flood risk under each flood scenario.
+    text: |
+      776 structures are at flood risk under the No mitigation scenario, and 12 under the Combo plan scenario.
+
+  financial-impact:
+    name: Value at risk by flood scenario
+    description: Value of the structures and their contents at flood risk under each flood scenario.
+    text: |
+      | Scenario | Structure value | Contents value | Total value |
+      |---|---|---|---|
+      | No mitigation scenario | $289,949,613.78 | $177,614,047.38 | $467,563,661.16 |
+      | Combo plan scenario | $25,655,171.08 | $13,534,646.93 | $39,189,818.01 |
+
+      The Combo plan scenario reduces the total value at risk by $428,373,843.15.
+
+  damages-by-occupancy:
+    name: Value at risk by occupancy type
+    description: Value of structures and contents at flood risk under each flood scenario, by occupancy type (residential, commercial, public, industrial).
+    text: |
+      **No mitigation scenario**
+
+      | Occupancy type | Structure value | Contents value | Total value |
+      |---|---|---|---|
+      | Residential (RES) | $213,929,873.63 | $106,964,936.75 | $320,894,810.38 |
+      | Commercial (COM) | $48,228,938.15 | $40,479,881.45 | $88,708,819.61 |
+      | Public (PUB) | $15,817,667.30 | $15,817,667.30 | $31,635,334.60 |
+      | Industrial (IND) | $11,973,134.70 | $14,351,561.88 | $26,324,696.58 |
+
+      **Combo plan scenario**
+
+      | Occupancy type | Structure value | Contents value | Total value |
+      |---|---|---|---|
+      | Commercial (COM) | $17,640,964.14 | $9,527,543.47 | $27,168,507.61 |
+      | Residential (RES) | $8,014,206.94 | $4,007,103.46 | $12,021,310.41 |
+
+  alternative-economics:
+    name: Average annual costs and benefits of the final array
+    description: Average annual costs (construction plus OMRR&R) and average annual flood damage reduction benefits of each alternative in the final array, with the price level, period of analysis and discount rate.
+    text: |
+      Average annual costs and benefits of the final array alternatives, at FY2024 price levels, over a 50-year period of analysis at a 2.75% discount rate. Expected annual damages were modeled with HEC-FDA version 2.0.
+
+      | Alternative | Average Annual Costs | Average Annual Benefits |
+      |---|---|---|
+      | 2b – Modified Valley View Plan | $15.3M | $27.4M |
+      | 3b – Modified Bypass Plan | $22.6M | $27.2M |
+      | 4 – Nonstructural Plan | $10.4M | $8.4M |
+      | 7 – Low Scope Plan | $5.9M | $19.2M |
+      | 8b – Combination Plan | $6.8M | $22.4M |
+
+  land-use:
+    name: Land parcels by land use
+    description: Number of land parcels in the study area by land use.
+    text: |
+      | Land use | Parcels |
+      |---|---|
+      | Single family | 2,039 |
+      | Condo/townhouse | 182 |
+      | Two family | 100 |
+      | Condo/townhouse, larger complexes | 57 |
+      | Public (exempt) | 37 |
+      | General industrial | 31 |
+      | Vacant urban | 28 |
+      | Three/four family | 25 |

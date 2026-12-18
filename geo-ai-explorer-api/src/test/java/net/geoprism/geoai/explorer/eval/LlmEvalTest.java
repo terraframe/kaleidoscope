@@ -63,6 +63,7 @@ import net.geoprism.geoai.explorer.eval.scenario.ScenarioLoader;
  */
 @Tag("llm-eval")
 @DisabledIfSystemProperty(named = "eval.replay", matches = ".+")
+@DisabledIfSystemProperty(named = "eval.report.replay", matches = ".+")
 @SpringBootTest(classes = EvalConfiguration.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 public class LlmEvalTest
 {

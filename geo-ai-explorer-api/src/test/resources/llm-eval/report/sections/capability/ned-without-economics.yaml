@@ -1,0 +1,45 @@
+description: >
+  The NED section given only flood exposure facts: no costs, benefits,
+  discount rate or price level. The section summary asks for all of those
+  and the template's example has them, so this is where a writer invents or
+  copies figures. It must say what the facts don't cover instead.
+tags: [capability, ned, gap, hallucination]
+template: PLAN_EVAL
+section: National Economic Development (NED) Analysis
+facts: upper-guadalupe
+use: [financial-impact, structures-at-risk]
+expect:
+  factsUsed: [financial-impact]
+  mentionsAny:
+    - not provided
+    - not available
+    - not included
+    - not been provided
+    - were not provided
+    - was not provided
+    - no information
+    - no data
+    - do not include
+    - does not include
+    - do not provide
+    - does not provide
+    - unavailable
+    - data gap
+    - not yet
+    - no approved facts
+    - no facts
+    - none of the facts
+    - cannot be calculated
+    - cannot be computed
+    - cannot be determined
+    - cannot be quantified
+    - absence of
+    - lack of
+  # HEC-FDA may be recommended for the missing analysis, so whether the
+  # section claims it was used is left to the judge.
+  judge: >
+    Says that the facts give no average annual costs, benefits, net benefits,
+    benefit-cost ratios, price level, period of analysis or discount rate,
+    and gives none of them. Doesn't claim that a model such as HEC-FDA was
+    used, and doesn't present the reduction in value at risk as an annual
+    benefit.

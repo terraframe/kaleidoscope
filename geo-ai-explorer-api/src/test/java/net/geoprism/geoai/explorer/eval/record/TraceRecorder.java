@@ -138,6 +138,15 @@ public class TraceRecorder implements HarnessTraceListener
     if (current != null)
     {
       current.setFinalText(finalText);
+
+      // The chat path also reports the failure through onPromptFailure, which
+      // replaces this. The report section writer has no such callback, and
+      // its retries are only told apart by the error each harness call ended
+      // with.
+      if (error != null && current.getError() == null)
+      {
+        current.setError(ErrorRecord.of(error));
+      }
     }
   }
 
