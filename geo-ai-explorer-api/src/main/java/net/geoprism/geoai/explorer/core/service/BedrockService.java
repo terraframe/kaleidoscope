@@ -58,6 +58,7 @@ import software.amazon.awssdk.services.bedrockagentcore.model.InvokeHarnessReque
 import software.amazon.awssdk.services.bedrockagentcore.model.InvokeHarnessResponseHandler;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class BedrockService
@@ -307,7 +308,12 @@ public class BedrockService
 
   public String report(String sessionId, SectionData selection) throws InterruptedException, ExecutionException, TimeoutException
   {
-    String inputText = JsonMapper.shared().writeValueAsString(selection);
+    // The facts go in the request: a writer left to fetch them with get_fact
+    // sometimes doesn't, and writes the section as if they had no figures
+    ObjectNode request = JsonMapper.shared().valueToTree(selection);
+    request.set("facts", JsonMapper.shared().valueToTree(toolService.getSectionFacts(selection.getFactIds())));
+
+    String inputText = JsonMapper.shared().writeValueAsString(request);
 
     String response = invokeHarness( //
         properties.getChatAgentHarnessArn(), //

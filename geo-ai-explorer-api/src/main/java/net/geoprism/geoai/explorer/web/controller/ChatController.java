@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.geoprism.geoai.explorer.core.dto.ConversationDTO;
 import net.geoprism.geoai.explorer.core.dto.ConversationMessageDTO;
@@ -45,6 +46,7 @@ import net.geoprism.geoai.explorer.core.model.ConversationType;
 import net.geoprism.geoai.explorer.core.model.JobStatusResponse;
 import net.geoprism.geoai.explorer.core.model.Message;
 import net.geoprism.geoai.explorer.core.model.PromptRequest;
+import net.geoprism.geoai.explorer.core.model.ReportSelection;
 import net.geoprism.geoai.explorer.core.service.AsyncJobService;
 import net.geoprism.geoai.explorer.core.service.ChatService;
 import net.geoprism.geoai.explorer.core.service.ConversationService;
@@ -169,6 +171,21 @@ public class ChatController
   public ConversationDTO renameConversation(@PathVariable(name = "sessionId") String sessionId, @Valid @RequestBody ConversationUpdate update, Principal principal)
   {
     return ConversationDTO.from(this.conversations.rename(username(principal), sessionId, update.title()));
+  }
+
+  /**
+   * A report setup to save. The title is used only when this creates the
+   * conversation. The selection isn't validated as complete: a setup can be
+   * saved before a template or project is picked.
+   */
+  public record ReportSelectionUpdate(@NotBlank @Size(max = 255) String title, @NotNull ReportSelection reportSelection)
+  {
+  }
+
+  @PutMapping("/conversations/{sessionId}/report-selection")
+  public ConversationDTO saveReportSelection(@PathVariable(name = "sessionId") String sessionId, @Valid @RequestBody ReportSelectionUpdate update, Principal principal)
+  {
+    return ConversationDTO.from(this.conversations.saveReportSelection(username(principal), sessionId, update.title(), update.reportSelection()));
   }
 
   @DeleteMapping("/conversations/{sessionId}")

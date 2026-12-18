@@ -44,12 +44,24 @@ public record ScenarioResult(String id, String category, String description, dou
    */
   public static ScenarioResult of(Scenario scenario, List<RunRecord> records, ModelPricing pricing)
   {
+    return of(scenario.id(), scenario.category(), scenario.description(), scenario.threshold(), scenario.reportOnly(), scenario.turns().size(), records, pricing);
+  }
+
+  /**
+   * For scenarios that are not chat conversations, such as the report section
+   * writer's: the same result, from the scenario's id, category, description,
+   * threshold and number of turns.
+   *
+   * @param pricing
+   *          prices the runs' tokens; null leaves the cost out
+   */
+  public static ScenarioResult of(String id, String category, String description, double threshold, boolean reportOnly, int turnCount, List<RunRecord> records, ModelPricing pricing)
+  {
     List<RunRecord> completed = records.stream().filter(r -> r.getStatus() != RunStatus.NOT_RUN).toList();
 
     int passed = (int) completed.stream().filter(r -> r.getStatus() == RunStatus.PASSED).count();
     double passRate = completed.isEmpty() ? 0 : (double) passed / completed.size();
 
-    int turnCount = scenario.turns().size();
     int[] turnPasses = new int[turnCount];
     int[] turnRuns = new int[turnCount];
     Map<String, Integer> failureTypes = new TreeMap<>();
@@ -111,13 +123,13 @@ public record ScenarioResult(String id, String category, String description, dou
     {
       verdict = Verdict.NOT_RUN;
     }
-    else if (scenario.reportOnly())
+    else if (reportOnly)
     {
       verdict = Verdict.REPORT_ONLY;
     }
     else
     {
-      verdict = passRate >= scenario.threshold() ? Verdict.PASS : Verdict.FAIL;
+      verdict = passRate >= threshold ? Verdict.PASS : Verdict.FAIL;
     }
 
     latencies.sort(Long::compare);
@@ -126,10 +138,10 @@ public record ScenarioResult(String id, String category, String description, dou
     TokenUsage usage = records.stream().map(RunRecord::usage).reduce(TokenUsage.NONE, TokenUsage::plus);
 
     return new ScenarioResult( //
-        scenario.id(), //
-        scenario.category(), //
-        scenario.description(), //
-        scenario.threshold(), //
+        id, //
+        category, //
+        description, //
+        threshold, //
         verdict, //
         completed.size(), //
         passed, //

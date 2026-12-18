@@ -11,6 +11,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
@@ -50,6 +51,15 @@ public class Conversation
   @Enumerated(EnumType.STRING)
   @Column(name = "type", nullable = false)
   private ConversationType type;
+
+  /**
+   * The setup of a report conversation
+   * ({@link net.geoprism.geoai.explorer.core.model.ReportSelection}) as JSON,
+   * as the user last saved it. Null until they do, and for other conversations.
+   */
+  @Lob
+  @Column(name = "report_selection")
+  private String           reportSelection;
 
   @CreationTimestamp
   @Column(name = "created_date", nullable = false, updatable = false)

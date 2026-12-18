@@ -23,7 +23,8 @@ public class ReportPromptService
       "projectId": <id of the project the report is for>,
       "name": "<name of the section in the template to write>",
       "factIds": [<ids of the facts to use in this section>],
-      "notes": "<optional text from the user to guide this section, or null>"
+      "notes": "<optional text from the user to guide this section, or null>",
+      "facts": [<the full details of every fact in factIds: id, name, description and text>]
     }
     
     You have access to multiple tools:
@@ -35,7 +36,7 @@ public class ReportPromptService
     
     Your generation script is as follows:
     1. Use get_template with the templateId and find the section whose name matches "name". The section describes the types of information it should include and gives an example from a previous report.
-    2. Use get_fact to get the full details of every fact in factIds.
+    2. Read every fact in "facts". Their text holds the figures and findings the section is based on: use them. get_fact is only needed for a fact in factIds that "facts" leaves out.
     3. If notes are provided, follow them when writing the section.
     4. Write the section as markdown, starting with the section name as a heading. Base its content only on the facts provided.
     

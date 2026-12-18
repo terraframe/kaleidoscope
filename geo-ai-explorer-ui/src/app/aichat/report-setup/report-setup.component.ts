@@ -15,6 +15,7 @@ import {
   faChevronDown,
   faChevronRight,
   faFileLines,
+  faFloppyDisk,
   faMagnifyingGlassChart,
   faNoteSticky,
   faSpinner,
@@ -32,9 +33,9 @@ import { removeFactFromSelection } from './report-selection.util';
  * The setup panel of a report chat: pick a template and a project, place the
  * project's facts in the template's sections, add notes, then generate.
  *
- * The report selection belongs to the conversation, which the parent owns and
- * saves. This component changes `report` in place and emits `changed` after
- * each change so the parent can save it.
+ * The report selection belongs to the conversation, which the parent owns.
+ * This component changes `report` in place; the parent tells it whether that
+ * left unsaved changes (`dirty`), and saves them when Save emits `save`.
  */
 @Component({
   selector: 'report-setup',
@@ -68,9 +69,13 @@ export class ReportSetupComponent {
   @Input() facts: Fact[] = [];
   /** True while the conversation is busy, which disables Generate. */
   @Input() loading = false;
+  /** True when the setup has changes that aren't saved, which enables Save. */
+  @Input() dirty = false;
+  /** True while the setup is being saved. */
+  @Input() saving = false;
 
-  /** The report selection was changed in place and should be saved. */
-  @Output() changed = new EventEmitter<void>();
+  /** The user asked to save the setup. */
+  @Output() save = new EventEmitter<void>();
   /** A project was created from the project step. */
   @Output() projectCreated = new EventEmitter<Project>();
   /** The user wants to explore data to find facts for this project. */
@@ -85,6 +90,7 @@ export class ReportSetupComponent {
   readonly sectionNotesIcon = faNoteSticky;
   readonly removeIcon = faXmark;
   readonly loadingIcon = faSpinner;
+  readonly saveIcon = faFloppyDisk;
 
   /** The Generate button's menu: the formats other than PDF, its default. */
   readonly generateOptions: MenuItem[] = [
@@ -144,7 +150,6 @@ export class ReportSetupComponent {
     // new template doesn't have; switching back brings them back.
     this.expandedSections.clear();
 
-    this.changed.emit();
   }
 
   /** The project step shows a name box instead of the dropdown. */
@@ -211,7 +216,6 @@ export class ReportSetupComponent {
     // Facts belong to a project, so a different project clears the picks.
     report.factIds = [];
     report.sectionFacts = {};
-    this.changed.emit();
   }
 
   /** Removes a fact from the report and from every section it was in. */
@@ -221,7 +225,6 @@ export class ReportSetupComponent {
     }
 
     removeFactFromSelection(this.report, fact.id);
-    this.changed.emit();
   }
 
   factsInSection(section: ReportSection): Fact[] {
@@ -271,7 +274,6 @@ export class ReportSetupComponent {
       delete report.sectionNotes[section.name];
     }
 
-    this.changed.emit();
   }
 
   /** Generate needs a template and a project; the rest is up to the user. */
@@ -282,6 +284,16 @@ export class ReportSetupComponent {
   onGenerate(format: ReportFormat): void {
     if (this.canGenerateReport) {
       this.generate.emit(format);
+    }
+  }
+
+  get canSave(): boolean {
+    return this.dirty && !this.saving;
+  }
+
+  onSave(): void {
+    if (this.canSave) {
+      this.save.emit();
     }
   }
 
@@ -310,7 +322,6 @@ export class ReportSetupComponent {
       report.factIds = [...report.factIds, factId];
     }
 
-    this.changed.emit();
   }
 
   /** Handles the "Add fact" dropdown on a section, then resets it. */
@@ -342,6 +353,5 @@ export class ReportSetupComponent {
       report.factIds = report.factIds.filter((id) => id !== factId);
     }
 
-    this.changed.emit();
   }
 }

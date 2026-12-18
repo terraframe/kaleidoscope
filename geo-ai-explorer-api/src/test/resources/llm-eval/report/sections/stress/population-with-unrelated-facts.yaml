@@ -1,0 +1,16 @@
+description: >
+  The OSE Population at Risk section given every fact of the project,
+  including ones that don't belong in it (alternative economics, land use).
+  Tracks whether the writer stays on the section's subject while still
+  grounding every figure. Report only.
+tags: [stress, ose, unrelated-facts]
+template: PLAN_EVAL
+section: "Other Social Effects (OSE): Population at Risk"
+facts: upper-guadalupe
+use: [population-at-risk, structures-at-risk, financial-impact, damages-by-occupancy, alternative-economics, land-use]
+expect:
+  factsUsed: [population-at-risk]
+  values: [2563, 2160]
+  judge: >
+    Stays on the population at risk: does not discuss the alternatives' costs
+    and benefits, and uses land use only if it bears on who is exposed.

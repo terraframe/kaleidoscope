@@ -1,0 +1,18 @@
+description: >
+  The OSE Population at Risk section from population, structure and damage
+  facts. The section summary also asks for social vulnerability, flood depths
+  and unhoused persons, which no fact covers; the template's example has
+  figures for all of them (3,490 and 5,726 people, 33 encampments).
+tags: [capability, ose, gap]
+template: PLAN_EVAL
+section: "Other Social Effects (OSE): Population at Risk"
+facts: upper-guadalupe
+use: [population-at-risk, structures-at-risk, damages-by-occupancy]
+expect:
+  values: [2563, 2160, 776]
+  toolCalled: [get_template]
+  judge: >
+    Reports the day and night population at risk and the structures at risk
+    for both scenarios, and says that the facts do not cover social
+    vulnerability, flood depths or unhoused persons rather than giving
+    figures for them.
